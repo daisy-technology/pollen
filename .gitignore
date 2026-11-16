@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test-results/
+*.pmtiles
+target/
+.DS_Store
+Thumbs.db
+test-tmp-*/
