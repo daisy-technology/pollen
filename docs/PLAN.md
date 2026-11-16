@@ -1,6 +1,6 @@
-# แผนโปรเจกต์ OSMmap
+# แผนโปรเจกต์ pollen
 
-สถานะ: ผ่านการตรวจรับ 16 พ.ย. 2569 ยังไม่เริ่มลงมือ
+สถานะ: แผนผ่านการตรวจรับ 16 พ.ย. 2569 · M0 เสร็จและตรวจรับแล้ววันเดียวกัน (ผลวัดอยู่ที่ `docs/measurements.md`) · M1 ยังไม่เริ่ม
 ที่มา: ฉบับร่างโดย Codex (`gpt-6.1-sol`) ข้อเท็จจริงโดย flash (`gemini-3.8-flash-high`) ตัวหลัก (Claude) ตรวจตัวเลขกับต้นทางและปรับตามข้อ 0.3
 ผู้ลงมือ: flash กับ Codex ตามตารางในหัวข้อ 6 ตัวหลักตรวจรับและแนะนำแผน ไม่เขียนโค้ด
 ตัวเลขงบพื้นที่และจำนวนรอบทดสอบในเอกสารนี้เป็นข้อเสนอ ไม่ใช่ผลที่วัดได้ ยกเว้นตารางข้อ 0.2
@@ -30,7 +30,8 @@
 | crate `tauri` และ `wgpu` | stable 2.12.5 และ 30.0.2 | crates.io |
 
 - เอกสาร Protomaps ระบุว่าเพิ่ม 1 ระดับ zoom ขนาดไฟล์เพิ่มราวเท่าตัว และไม่แนะนำให้ลิงก์ตรงไปที่ไฟล์ของเขาในงานจริง ให้คัดลอกไปเก็บเอง
-- ค่าประมาณจากกฎนั้น (ยังไม่ได้วัด): ภาพรวมทั้งโลกถึง zoom 6 ราว 0.27 GB ถึง zoom 5 ราว 0.14 GB ถึง zoom 4 ราว 0.07 GB — M0 วัดจริงแล้วจึงตั้งงบ
+- ค่าประมาณจากกฎนั้นก่อนวัด: ภาพรวมทั้งโลกถึง zoom 6 ราว 0.27 GB ถึง zoom 5 ราว 0.14 GB ถึง zoom 4 ราว 0.07 GB
+- ผลวัดจริงใน M0 (16 พ.ย. 2569 · `docs/measurements.md`): ไฟล์ถึง zoom 6 ขนาด 45.1 MB · ถ้าตัดที่ zoom 5 เหลือ tile data ราว 15.1 MB · ที่ zoom 4 ราว 6.0 MB — ค่าประมาณข้างบนสูงเกินจริงราว 6 เท่า เพราะที่ zoom ต่ำ ขนาดโตราว 2.5–3.3 เท่าต่อระดับ ไม่ใช่ 2 เท่า · งบภาพรวม (ถึง zoom 5 หรือ 6) เคาะตอนเริ่ม M1
 - MLT (MapLibre Tile ฟอร์แมตไทล์รุ่นใหม่): สเปก v1 ประกาศ stable เดือน ต.ค. 2025 ผู้พัฒนาอ้างว่าบีบอัดได้สูงสุด 6 เท่าบนไทล์ขนาดใหญ่ ผลกับทั้งไฟล์ยังไม่มีตัวเลข ต้องวัดเองใน M2
 - flash รายงานว่าไม่พบตัวสร้างไทล์ทั้งโลกจาก OSM ที่เขียนด้วย Rust และยังมีคนดูแล (Planetiler เป็น Java · tilemaker เป็น C++) ตัวหลักยังไม่ได้ตรวจซ้ำ
 
@@ -39,7 +40,7 @@
 | ข้อ | ฉบับร่าง | ฉบับนี้ | เหตุผล |
 |---|---|---|---|
 | 1 | M0 ใช้ภาพรวม Natural Earth | M0 ใช้ข้อมูล OSM จริงผ่าน PMTiles ตั้งแต่วันแรก Natural Earth เป็นทางสำรอง | พิสูจน์ชุดเครื่องมือเป้าหมายและได้ตัวเลขขนาดไฟล์จริงตัวแรก |
-| 2 | Rust ใน M0 เป็น crate ตรวจ manifest กับ hash | เหลือคำสั่งเดียว `osmmap-cli stats` | ตัวเลขขนาดต่อ zoom คือสิ่งที่ใช้ตัดสินทุก milestone ส่วน manifest ยังไม่มีผู้ใช้ |
+| 2 | Rust ใน M0 เป็น crate ตรวจ manifest กับ hash | เหลือคำสั่งเดียว `pollen-cli stats` | ตัวเลขขนาดต่อ zoom คือสิ่งที่ใช้ตัดสินทุก milestone ส่วน manifest ยังไม่มีผู้ใช้ |
 | 3 | CI บน Windows runner | ยังไม่เปิด GitHub Actions ใช้ `bash scripts/check.sh all` ในเครื่องเป็นด่าน | นาที Actions ของ org `daisy-technology` ใช้เกือบเต็มโควตาฟรีแล้ว (บันทึก 30 ต.ค. 2569) เปิด CI เมื่อเจ้าของ org อนุมัติ |
 | 4 | benchmark ความเร็วเริ่มใน M0 | ย้ายไป M1 ส่วน M0 วัดเฉพาะขนาดไฟล์ | M0 ต้องจบใน 1–2 วัน |
 | 5 | งบภาพรวม 20 MiB | ตั้งงบหลังวัดไฟล์จริงใน M0 | ค่าประมาณข้อ 0.2 ใหญ่กว่า 20 MiB หลายเท่า |
@@ -126,7 +127,7 @@ M0 ใช้ภาพรวมโลกที่ตัดจากข้อม�
 
 ไม่กำหนด zstd หรือ Brotli ให้ทุกส่วน: ต้องตรวจ format และ client ก่อน และไม่บีบอัดซ้ำโดยไม่วัดผล
 เริ่ม M1 ด้วย MVT ซึ่งเป็นรูปแบบ vector tile ที่เลือกเป็นฐานเปรียบเทียบ แล้วทดลอง MLT เมื่อมีชุดเครื่องมือที่ตรวจสอบได้
-ขนาด planet ตรวจแล้วตามข้อ 0.2; ขนาด extract และสัดส่วนขนาดต่อ zoom ยังไม่ได้วัด — วัดใน M0 และ M1 ด้วย `osmmap-cli stats`
+ขนาด planet ตรวจแล้วตามข้อ 0.2; ขนาด extract และสัดส่วนขนาดต่อ zoom ยังไม่ได้วัด — วัดใน M0 และ M1 ด้วย `pollen-cli stats`
 M0 วัด fixture และ asset ทั้งหมด; M1 วัดไทล์ OSM แยกตาม zoom; M2 วัดผลของการลดขนาด; M3 วัด cache และชุดส่งมอบ
 หากต้องสร้างข้อมูลหนัก ให้ทำบนเครื่องหรือบริการแยกที่อนุมัติงบแล้ว และนำกลับเฉพาะผลลัพธ์ที่จำเป็น
 
@@ -155,10 +156,10 @@ M0 วัด fixture และ asset ทั้งหมด; M1 วัดไท�
 ## 5. โครง repo และ toolchain
 
 ```text
-OSMmap/
+pollen/
   apps/web/              # UI, MapLibre, style และ browser smoke tests
   crates/
-    osmmap-cli/          # stats: ขนาดต่อ zoom จำนวนไทล์ ไทล์ซ้ำ (ใช้ crate pmtiles)
+    pollen-cli/          # stats: ขนาดต่อ zoom จำนวนไทล์ ไทล์ซ้ำ (ใช้ crate pmtiles)
   tools/perf/            # browser/codec benchmark และ package ของตัวเอง
   data/
     *.pmtiles            # ไฟล์ข้อมูล ไม่ขึ้น git
@@ -173,12 +174,11 @@ OSMmap/
   outputs/               # บรีฟและผลวางแผนเดิม
   Cargo.toml             # cargo workspace
   Cargo.lock
-  rust-toolchain.toml
 ```
 
-Cargo workspace เริ่มที่ crate เดียวคือ `osmmap-cli`; ยังไม่สร้าง crate renderer, routing หรือ server
+Cargo workspace เริ่มที่ crate เดียวคือ `pollen-cli`; ยังไม่สร้าง crate renderer, routing หรือ server
 เว็บใช้ TypeScript + Vite + MapLibre GL JS 6.x และ PMTiles client (`pmtiles` 4.x บน npm) ตั้งแต่ M0; pin รุ่นจริงด้วย lockfile
-ใช้ Rust stable และ Node LTS ที่ตรวจว่าทำงานกับ dependency ได้ แล้ว pin รุ่นจริงใน M0 พร้อม lockfile
+ใช้ Rust stable (ต่ำสุด 1.88 ตาม `rust-version` ของ crate) และ Node 22; รุ่นของ dependency pin ด้วย lockfile · ไม่ใช้ `rust-toolchain.toml` เพราะการปักเลขรุ่นทำให้ rustup ดาวน์โหลด toolchain ซ้ำ
 เครื่อง Windows ต้องมี Rust toolchain และ build prerequisites ที่จำเป็น; ตรวจในวันแรกและบันทึกวิธีเตรียมเครื่อง
 
 สัญญาคำสั่งที่ต้องสร้างให้รันจาก Git Bash ที่ root:
@@ -194,7 +194,7 @@ Cargo workspace เริ่มที่ crate เดียวคือ `osmmap-
 
 คำสั่งเหล่านี้เป็นสิ่งที่จะพัฒนา ยังไม่มีอยู่ใน repo ปัจจุบัน
 ยังไม่เปิด GitHub Actions (ข้อ 0.3) ด่านก่อนส่งงานคือ `bash scripts/check.sh all` ที่รันในเครื่อง และแนบผลกับภาพในรายงาน
-ใช้ `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` และ `cargo test --locked --workspace`
+ด่านรวมรัน `cargo build --workspace --locked` และ `cargo test --workspace --locked`; `cargo fmt --check` กับ `cargo clippy` ยังไม่ได้ใช้ (เครื่องพัฒนาลง Rust แบบ minimal ไม่มีสองตัวนี้)
 ห้าม CI ดึง planet หรือข้อมูลไม่จำกัดขนาด; dependency และ data download ต้องตรวจ hash และคืน error เมื่อเงื่อนไขผิด
 
 ## 6. Milestones M0–M3
@@ -215,7 +215,7 @@ M0 ต้องดาวน์โหลด 2 อย่าง: โปรแกร
 |---|---|---|---|---|
 | A โครง repo: cargo workspace, โครง `apps/web` (Vite + TypeScript), `scripts/check.sh` (setup dev build test all), `.gitignore`, `README.md` | flash | ไฟล์ที่ root, `scripts/check.sh`, `apps/web/` | `bash scripts/check.sh build` คืน exit code 0 | 0.25 วัน |
 | B ไฟล์ภาพรวมโลกจาก OSM พร้อมบันทึกที่มา | codex | `scripts/fetch-world.sh`, `data/README.md`, `data/` | `bash scripts/fetch-world.sh` ได้ไฟล์ และก้อน C อ่านไฟล์นั้นได้ | 0.25 วัน |
-| C คำสั่ง `osmmap-cli stats <ไฟล์.pmtiles>`: ขนาดรวม ขนาดและจำนวนไทล์ต่อ zoom จำนวนไทล์ซ้ำ | codex | `crates/osmmap-cli/`, `docs/measurements.md` | `cargo test --locked --workspace` ผ่าน และผลรวมขนาดไทล์ที่ไม่ซ้ำเท่ากับ `tile_data_length` ใน header ของไฟล์จริง | 0.5 วัน |
+| C คำสั่ง `pollen-cli stats <ไฟล์.pmtiles>`: ขนาดรวม ขนาดและจำนวนไทล์ต่อ zoom จำนวนไทล์ซ้ำ | codex | `crates/pollen-cli/`, `docs/measurements.md` | `cargo test --locked --workspace` ผ่าน และผลรวมขนาดไทล์ที่ไม่ซ้ำเท่ากับ `tile_data_length` ใน header ของไฟล์จริง | 0.5 วัน |
 | D หน้าเว็บ: MapLibre GL JS ต่อโปรโตคอล PMTiles เปิดไฟล์จากก้อน B มี style พื้นฐาน เครดิต OpenStreetMap และปุ่มกลับภาพรวม | flash | `apps/web/` | `bash scripts/check.sh test` ผ่าน (หน้าโหลดและ canvas วาดแล้ว) และตัวหลักเปิด `bash scripts/check.sh dev` ดูด้วยตาพร้อมแนบภาพ | 0.5–0.75 วัน |
 
 ลำดับ: A ก่อน แล้ว B กับ C (Codex รอบเดียวกัน) แล้ว D
@@ -287,6 +287,6 @@ M0 ต้องดาวน์โหลด 2 อย่าง: โปรแกร
 
 ไอเดียใช้ fruit fly connectome ซึ่งเป็นข้อมูลการเชื่อมต่อเซลล์ประสาท เป็นโจทย์วิจัยโมเดลที่แยกจากการแสดงแผนที่
 ข้อมูลโครงสร้างการเชื่อมต่อเพียงอย่างเดียวยังไม่ใช่โมเดลพร้อมใช้งาน; ต้องกำหนดพลวัต การเรียนรู้ และงานประเมิน
-แยก repo หากจะทดลองจริง เพื่อแยกข้อมูล dependency งบ และเกณฑ์สำเร็จจาก OSMmap
+แยก repo หากจะทดลองจริง เพื่อแยกข้อมูล dependency งบ และเกณฑ์สำเร็จจาก pollen
 เริ่มจากคำถามทดลองเล็กที่มี baseline; ไม่นับเป็นวิธีเร่งแผนที่จนมีผลวัดรองรับ
 ข้อมูลเปิดที่เกี่ยวข้อง: FlyWire (Nature ต.ค. 2024) แผนผังสมองแมลงวันผลไม้ตัวเต็มวัย 139,255 neuron และ synapse มากกว่า 50 ล้านจุด งานต่อยอดเช่น Shiu et al. 2024 และ Lappalainen et al. 2024 (Nature ทั้งคู่)

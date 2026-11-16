@@ -1,0 +1,13 @@
+[package]
+name = "pollen-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+
+[dependencies]
+pmtiles = { version = "=0.28.1", default-features = false, features = ["file-async-tokio", "iter"] }
+futures-util = "0.3"
+tokio = { version = "1", features = ["rt", "macros"] }
+
+[dev-dependencies]
+pmtiles = { version = "=0.28.1", default-features = false, features = ["write"] }
