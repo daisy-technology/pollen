@@ -6,6 +6,58 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function getContentType(filePath: string): string {
+  if (filePath.endsWith('.pmtiles')) return 'application/vnd.pmtiles';
+  if (filePath.endsWith('.pbf')) return 'application/x-protobuf';
+  if (filePath.endsWith('.json')) return 'application/json';
+  if (filePath.endsWith('.png')) return 'image/png';
+  return 'application/octet-stream';
+}
+
+function serveStaticFile(filePath: string, req: any, res: any) {
+  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    res.statusCode = 404;
+    res.end(`File not found: ${filePath}`);
+    return;
+  }
+
+  const stat = fs.statSync(filePath);
+  const fileSize = stat.size;
+  const contentType = getContentType(filePath);
+
+  const range = req.headers.range;
+  if (range && range.startsWith('bytes=')) {
+    const parts = range.replace(/bytes=/, '').split('-');
+    const start = parseInt(parts[0], 10);
+    const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+
+    if (isNaN(start) || start >= fileSize || end >= fileSize || start > end) {
+      res.statusCode = 416;
+      res.setHeader('Content-Range', `bytes */${fileSize}`);
+      res.end();
+      return;
+    }
+
+    const chunksize = end - start + 1;
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': chunksize,
+      'Content-Type': contentType,
+      'Cache-Control': 'public, max-age=3600',
+    });
+    fs.createReadStream(filePath, { start, end }).pipe(res);
+  } else {
+    res.writeHead(200, {
+      'Content-Length': fileSize,
+      'Content-Type': contentType,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'public, max-age=3600',
+    });
+    fs.createReadStream(filePath).pipe(res);
+  }
+}
+
 export default defineConfig({
   server: {
     host: 'localhost',
@@ -15,79 +67,36 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: 'serve-world-pmtiles',
+      name: 'serve-map-data-and-assets',
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
-          const parsedUrl = new URL(req.url || '', 'http://localhost');
-          if (parsedUrl.pathname === '/world.pmtiles') {
+          let pathname = '';
+          try {
+            const parsedUrl = new URL(req.url || '', 'http://localhost');
+            pathname = decodeURIComponent(parsedUrl.pathname);
+          } catch {
+            res.statusCode = 400;
+            res.end('Bad Request');
+            return;
+          }
+
+          if (pathname === '/world.pmtiles') {
             const filePath = path.resolve(__dirname, '../../data/world.pmtiles');
-            if (!fs.existsSync(filePath)) {
-              res.statusCode = 404;
-              res.end('File not found: data/world.pmtiles');
+            serveStaticFile(filePath, req, res);
+          } else if (pathname === '/region.pmtiles') {
+            const filePath = path.resolve(__dirname, '../../data/region.pmtiles');
+            serveStaticFile(filePath, req, res);
+          } else if (pathname.startsWith('/assets/')) {
+            const assetsBaseDir = path.resolve(__dirname, '../../data/assets');
+            const relativePath = pathname.slice('/assets/'.length);
+            const filePath = path.resolve(assetsBaseDir, relativePath);
+            const rel = path.relative(assetsBaseDir, filePath);
+            if (rel.startsWith('..') || path.isAbsolute(rel)) {
+              res.statusCode = 403;
+              res.end('Forbidden');
               return;
             }
-
-            const stat = fs.statSync(filePath);
-            const fileSize = stat.size;
-
-            if (req.method === 'OPTIONS') {
-              res.writeHead(204, {
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-                'Access-Control-Allow-Headers': 'Range, If-Match, If-None-Match',
-                'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, ETag',
-              });
-              res.end();
-              return;
-            }
-
-            if (req.method === 'HEAD') {
-              res.writeHead(200, {
-                'Content-Length': fileSize,
-                'Content-Type': 'application/vnd.pmtiles',
-                'Accept-Ranges': 'bytes',
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, ETag',
-              });
-              res.end();
-              return;
-            }
-
-            const range = req.headers.range;
-            if (range && range.startsWith('bytes=')) {
-              const parts = range.replace(/bytes=/, '').split('-');
-              const start = parseInt(parts[0], 10);
-              const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-
-              if (isNaN(start) || start >= fileSize || end >= fileSize || start > end) {
-                res.statusCode = 416;
-                res.setHeader('Content-Range', `bytes */${fileSize}`);
-                res.end();
-                return;
-              }
-
-              const chunksize = end - start + 1;
-              res.writeHead(206, {
-                'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-                'Accept-Ranges': 'bytes',
-                'Content-Length': chunksize,
-                'Content-Type': 'application/vnd.pmtiles',
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, ETag',
-                'Cache-Control': 'public, max-age=3600',
-              });
-              fs.createReadStream(filePath, { start, end }).pipe(res);
-            } else {
-              res.writeHead(200, {
-                'Content-Length': fileSize,
-                'Content-Type': 'application/vnd.pmtiles',
-                'Accept-Ranges': 'bytes',
-                'Access-Control-Allow-Origin': '*',
-                'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, ETag',
-                'Cache-Control': 'public, max-age=3600',
-              });
-              fs.createReadStream(filePath).pipe(res);
-            }
+            serveStaticFile(filePath, req, res);
           } else {
             next();
           }
