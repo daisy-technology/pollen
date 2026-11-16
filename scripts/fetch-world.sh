@@ -5,20 +5,19 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 DATA="$ROOT/data"
 BIN="$ROOT/.tools/bin"
-OUTPUT="$DATA/world.pmtiles"
+OUTPUT_NAME=${OUTPUT_NAME:-world}
+[[ "$OUTPUT_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || { printf 'ข้อผิดพลาด: OUTPUT_NAME ต้องใช้ตัวอักษร ตัวเลข _ หรือ -\n' >&2; exit 1; }
+OUTPUT="$DATA/$OUTPUT_NAME.pmtiles"
 VERSION=1.31.2
 MAXZOOM=${MAXZOOM:-6}
+BBOX=${BBOX:-}
+MINZOOM=${MINZOOM:-}
 LIMIT=1000000000
 WORK=''
 INSTALL=''
-EXTRACT_PID=''
 
 fail() { printf 'ข้อผิดพลาด: %s\n' "$*" >&2; exit 1; }
 cleanup() {
-  if [[ -n "$EXTRACT_PID" ]]; then
-    kill "$EXTRACT_PID" 2>/dev/null || true
-    wait "$EXTRACT_PID" 2>/dev/null || true
-  fi
   # ตรวจ absolute path ให้อยู่ใต้โฟลเดอร์งานก่อนลบแบบ recursive
   case "$WORK" in "$DATA"/.fetch-world.??????) rm -rf -- "$WORK" ;; esac
   case "$INSTALL" in "$BIN"/.fetch-world.??????) rm -rf -- "$INSTALL" ;; esac
@@ -29,12 +28,16 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [[ -f "$OUTPUT" && ${FORCE:-0} != 1 ]]; then
-  printf 'มีไฟล์ data/world.pmtiles อยู่แล้ว; ใช้ FORCE=1 เพื่อสร้างใหม่\n'
+  printf 'มีไฟล์ data/%s.pmtiles อยู่แล้ว; ใช้ FORCE=1 เพื่อสร้างใหม่\n' "$OUTPUT_NAME"
   exit 0
 fi
 [[ "$MAXZOOM" =~ ^([0-9]|[12][0-9]|30)$ ]] || fail 'MAXZOOM ต้องเป็นจำนวนเต็ม 0–30'
+if [[ -n "$MINZOOM" ]]; then
+  [[ "$MINZOOM" =~ ^([0-9]|[12][0-9]|30)$ ]] || fail 'MINZOOM ต้องเป็นจำนวนเต็ม 0–30 หรือว่าง'
+  (( MINZOOM <= MAXZOOM )) || fail 'MINZOOM ต้องไม่มากกว่า MAXZOOM'
+fi
 
-for cmd in curl uname df awk sed tr sort tail wc mktemp date sleep mkdir rm mv chmod cat; do
+for cmd in curl uname df awk sed tr sort tail wc mktemp date mkdir rm mv chmod cat; do
   command -v "$cmd" >/dev/null || fail "ไม่พบโปรแกรม $cmd"
 done
 if command -v sha256sum >/dev/null; then
@@ -120,24 +123,17 @@ mv -f -- "$INSTALL/$EXE" "$BIN/$EXE"
 PMTILES="$BIN/$EXE"
 
 check_space
-TEMP_OUTPUT="$WORK/world.pmtiles"
+TEMP_OUTPUT="$WORK/$OUTPUT_NAME.pmtiles"
 NATIVE_OUTPUT=$(native_path "$TEMP_OUTPUT")
 START=$(date +%s)
 printf 'กำลังตัด %s ถึง zoom %s โดยอ่านเฉพาะช่วง byte\n' "$BUILD" "$MAXZOOM"
-MSYS_NO_PATHCONV=1 "$PMTILES" extract "$URL" "$NATIVE_OUTPUT" "--maxzoom=$MAXZOOM" &
-EXTRACT_PID=$!
-# ตรวจระหว่างเขียนด้วย เพื่อหยุดงานที่เกินงบดิสก์โดยไม่ลองซ้ำ
-while kill -0 "$EXTRACT_PID" 2>/dev/null; do
-  if [[ -f "$TEMP_OUTPUT" ]] && (( $(file_size "$TEMP_OUTPUT") > LIMIT )); then
-    fail "ผลลัพธ์เกิน 1 GB ($LIMIT bytes); หยุดและไม่ลองซ้ำ"
-  fi
-  sleep 1
-done
-if wait "$EXTRACT_PID"; then
-  EXTRACT_PID=''
+EXTRACT_ARGS=("--maxzoom=$MAXZOOM")
+[[ -z "$BBOX" ]] || EXTRACT_ARGS+=("--bbox=$BBOX")
+[[ -z "$MINZOOM" ]] || EXTRACT_ARGS+=("--minzoom=$MINZOOM")
+if MSYS_NO_PATHCONV=1 "$PMTILES" extract "$URL" "$NATIVE_OUTPUT" "${EXTRACT_ARGS[@]}"; then
+  :
 else
   STATUS=$?
-  EXTRACT_PID=''
   fail "pmtiles extract ล้มเหลว (exit $STATUS); ดู error ด้านบน ไม่ลองซ้ำ"
 fi
 ELAPSED=$(( $(date +%s) - START ))
@@ -148,16 +144,18 @@ MSYS_NO_PATHCONV=1 "$PMTILES" show "$NATIVE_OUTPUT"
 SHA256=$(hash_file "$TEMP_OUTPUT")
 CREATED=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
 BUILD_DATE="${BUILD:0:4}-${BUILD:4:2}-${BUILD:6:2}"
-cat > "$WORK/README.md" <<EOF
-# ข้อมูลภาพรวมโลก
+cat > "$WORK/$OUTPUT_NAME.md" <<EOF
+# ข้อมูลแผนที่ $OUTPUT_NAME
 
-ไฟล์: world.pmtiles (ข้อมูล OSM ทั้งโลก zoom 0–$MAXZOOM)
+ไฟล์: $OUTPUT_NAME.pmtiles (ข้อมูล OSM; BBOX ว่างหมายถึงทั้งโลก)
 
 - URL ต้นทาง: $URL
 - Build key: $BUILD
 - วันที่ build (จาก key): $BUILD_DATE
 - รายการ build: https://build-metadata.protomaps.dev/builds.json
 - Maxzoom ที่ใช้ตัด: $MAXZOOM
+- Minzoom ที่ใช้ตัด (ว่าง = ไม่ระบุ): $MINZOOM
+- BBOX (ว่าง = ทั้งโลก): $BBOX
 - ขนาดไฟล์: $SIZE bytes
 - SHA-256: $SHA256
 - วันเวลาที่สร้าง (UTC): $CREATED
@@ -169,13 +167,13 @@ cat > "$WORK/README.md" <<EOF
 คำสั่งทำซ้ำจาก root ของ repo:
 
 \`\`\`bash
-PMTILES_BUILD=$BUILD MAXZOOM=$MAXZOOM FORCE=1 bash scripts/fetch-world.sh
+PMTILES_BUILD=$BUILD OUTPUT_NAME=$OUTPUT_NAME BBOX='$BBOX' MINZOOM='$MINZOOM' MAXZOOM=$MAXZOOM FORCE=1 bash scripts/fetch-world.sh
 \`\`\`
 
-คำสั่งที่ใช้ตัดจริง (ไฟล์ชั่วคราวจะย้ายเป็น data/world.pmtiles เมื่อสำเร็จ):
+คำสั่งที่ใช้ตัดจริง (ไฟล์ชั่วคราวจะย้ายเป็น data/$OUTPUT_NAME.pmtiles เมื่อสำเร็จ):
 
 \`\`\`text
-".tools/bin/pmtiles" extract "$URL" "data/world.pmtiles" --maxzoom=$MAXZOOM
+".tools/bin/pmtiles" extract "$URL" "data/$OUTPUT_NAME.pmtiles" ${EXTRACT_ARGS[*]}
 \`\`\`
 
 เครดิต: © OpenStreetMap contributors — ข้อมูล OpenStreetMap ภายใต้ Open Database License (ODbL) 1.0
@@ -186,5 +184,5 @@ Protomaps basemap: https://protomaps.com/ — ชุดข้อมูล basema
 ไฟล์นี้สร้างโดย scripts/fetch-world.sh จากผลจริงทุกครั้งที่ตัดไฟล์สำเร็จ
 EOF
 mv -f -- "$TEMP_OUTPUT" "$OUTPUT"
-mv -f -- "$WORK/README.md" "$DATA/README.md"
-printf 'สร้าง data/world.pmtiles สำเร็จ: %s bytes, SHA-256 %s, ใช้เวลา %s วินาที\n' "$SIZE" "$SHA256" "$ELAPSED"
+mv -f -- "$WORK/$OUTPUT_NAME.md" "$DATA/$OUTPUT_NAME.md"
+printf 'สร้าง data/%s.pmtiles สำเร็จ: %s bytes, SHA-256 %s, ใช้เวลา %s วินาที\n' "$OUTPUT_NAME" "$SIZE" "$SHA256" "$ELAPSED"

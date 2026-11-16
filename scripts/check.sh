@@ -8,13 +8,18 @@ WEB_DIR="${ROOT_DIR}/apps/web"
 cmd="${1:-}"
 
 if [ -z "${cmd}" ]; then
-  echo "วิธีใช้: bash scripts/check.sh [setup|dev|build|test|all]"
+  echo "วิธีใช้: bash scripts/check.sh [setup|dev|build|test|web|bench|all]"
   exit 1
 fi
 
 check_rust() {
   local action="$1"
   if [ -f "${ROOT_DIR}/Cargo.toml" ]; then
+    if ! command -v cargo >/dev/null 2>&1; then
+      if [ -d "${HOME}/.cargo/bin" ]; then
+        export PATH="${HOME}/.cargo/bin:${PATH}"
+      fi
+    fi
     if ! command -v cargo >/dev/null 2>&1; then
       echo "ข้อผิดพลาด: พบ Cargo.toml แต่ไม่มีคำสั่ง cargo ในระบบ" >&2
       exit 1
@@ -34,6 +39,8 @@ run_setup() {
   echo "กำลังติดตั้ง dependency ของ apps/web ตาม lockfile..."
   (cd "${WEB_DIR}" && npm ci)
   echo "ติดตั้ง dependency เรียบร้อย"
+  echo "กำลังดึง asset ของแผนที่ (glyphs และ sprites)..."
+  (cd "${ROOT_DIR}" && bash scripts/fetch-assets.sh)
 }
 
 run_dev() {
@@ -57,6 +64,21 @@ run_test() {
   echo "การทดสอบทั้งหมดผ่าน"
 }
 
+run_web() {
+  echo "กำลังรัน typecheck สำหรับ apps/web..."
+  (cd "${WEB_DIR}" && npm run typecheck)
+  echo "กำลัง build apps/web..."
+  (cd "${WEB_DIR}" && npm run build)
+  echo "กำลังรัน smoke test สำหรับ apps/web..."
+  (cd "${WEB_DIR}" && node tests/smoke.mjs)
+  echo "การทดสอบ web ทั้งหมดผ่าน"
+}
+
+run_bench() {
+  echo "กำลังรันตัววัดความเร็ว (bench)..."
+  (cd "${ROOT_DIR}" && node tools/perf/run.mjs)
+}
+
 case "${cmd}" in
   setup)
     run_setup
@@ -70,12 +92,18 @@ case "${cmd}" in
   test)
     run_test
     ;;
+  web)
+    run_web
+    ;;
+  bench)
+    run_bench
+    ;;
   all)
     run_build
     run_test
     ;;
   *)
-    echo "คำสั่งย่อยไม่ถูกต้อง: ${cmd} (เลือกได้: setup, dev, build, test, all)" >&2
+    echo "คำสั่งย่อยไม่ถูกต้อง: ${cmd} (เลือกได้: setup, dev, build, test, web, bench, all)" >&2
     exit 1
     ;;
 esac

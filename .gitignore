@@ -6,3 +6,5 @@ target/
 .DS_Store
 Thumbs.db
 test-tmp-*/
+data/assets/*
+!data/assets/README.md

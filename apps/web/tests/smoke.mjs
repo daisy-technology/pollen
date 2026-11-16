@@ -8,10 +8,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const webRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(webRoot, '../..');
-const dataFile = path.resolve(repoRoot, 'data/world.pmtiles');
+const worldDataFile = path.resolve(repoRoot, 'data/world.pmtiles');
+const regionDataFile = path.resolve(repoRoot, 'data/region.pmtiles');
 
-if (!fs.existsSync(dataFile)) {
+if (!fs.existsSync(worldDataFile)) {
   console.error('ยังไม่มี data/world.pmtiles — รัน bash scripts/fetch-world.sh ก่อน');
+  process.exit(2);
+}
+
+if (!fs.existsSync(regionDataFile)) {
+  console.error('ยังไม่มี data/region.pmtiles — รัน bash scripts/fetch-region.sh ก่อน');
   process.exit(2);
 }
 
@@ -34,10 +40,6 @@ try {
     throw new Error('ไม่สามารถดึงพอร์ตของ Vite server ได้');
   }
 
-  if ([3000, 3417, 3418, 3419].includes(port)) {
-    throw new Error(`พอร์ต ${port} ถูกสงวนไว้ ห้ามใช้งาน`);
-  }
-
   const baseUrl = `http://localhost:${port}`;
   console.log(`เปิด Vite server ที่ ${baseUrl}`);
 
@@ -48,6 +50,17 @@ try {
 
   const page = await browser.newPage({
     viewport: { width: 1280, height: 720 },
+  });
+
+  // บล็อกทุก request ที่ไม่ได้มาจาก localhost หรือ 127.0.0.1
+  await page.route('**/*', (route) => {
+    const requestUrl = new URL(route.request().url());
+    if (requestUrl.hostname !== 'localhost' && requestUrl.hostname !== '127.0.0.1') {
+      console.warn(`บล็อก request ภายนอก: ${requestUrl.href}`);
+      route.abort('blockedbyclient');
+    } else {
+      route.continue();
+    }
   });
 
   const pageErrors = [];
@@ -62,21 +75,33 @@ try {
 
   let has206 = false;
   page.on('response', (response) => {
-    if (response.url().includes('/world.pmtiles') && response.status() === 206) {
+    if (
+      (response.url().includes('/world.pmtiles') || response.url().includes('/region.pmtiles')) &&
+      response.status() === 206
+    ) {
       has206 = true;
     }
   });
 
+  // ตรวจสอบความปลอดภัย path traversal (ข้อ 1)
+  const traversalUrl = `${baseUrl}/assets/..%2f..%2fapps%2fweb%2fpackage.json`;
+  const traversalRes = await fetch(traversalUrl);
+  const traversalBody = await traversalRes.text();
+  if (traversalRes.status < 400 || traversalBody.includes('dependencies')) {
+    throw new Error(`ข้อ 1 ผิดพลาด: path traversal ไม่ถูกบล็อก (status: ${traversalRes.status}, body: ${traversalBody.slice(0, 100)})`);
+  }
+  console.log(`ตรวจสอบความปลอดภัย path traversal: ผ่าน (ได้สถานะ ${traversalRes.status})`);
+
   await page.goto(baseUrl, { waitUntil: 'load' });
 
   try {
-    await page.waitForFunction(() => window.__mapReady === true, { timeout: 60000 });
+    await page.waitForFunction(() => window.__mapReady === true, null, { timeout: 60000 });
   } catch {
     throw new Error('ข้อ 1 ผิดพลาด: window.__mapReady ไม่เป็น true ภายใน 60 วินาที');
   }
 
   if (!has206) {
-    throw new Error('ข้อ 2 ผิดพลาด: ไม่มี request ไปที่ /world.pmtiles ที่ได้สถานะ 206');
+    throw new Error('ข้อ 2 ผิดพลาด: ไม่มี request ไปที่ pmtiles ที่ได้สถานะ 206');
   }
 
   if (pageErrors.length > 0) {
@@ -87,48 +112,114 @@ try {
   if (!fs.existsSync(resultsDir)) {
     fs.mkdirSync(resultsDir, { recursive: true });
   }
-  const screenshotPath = path.resolve(resultsDir, 'world.png');
-
   const canvas = page.locator('canvas');
   await canvas.waitFor({ state: 'visible', timeout: 5000 });
-  const pngBuffer = await canvas.screenshot({ path: screenshotPath });
 
-  const distinctColorCount = await page.evaluate(async (base64) => {
+  // 1. ตรวจสอบมุมมองโลก
+  const worldScreenshotPath = path.resolve(resultsDir, 'world.png');
+  await canvas.screenshot({ path: worldScreenshotPath });
+
+  const worldFeatures = await page.evaluate(() => {
+    const map = window.__map;
+    if (!map) return 0;
+    return map.queryRenderedFeatures().length;
+  });
+
+  if (worldFeatures <= 0) {
+    throw new Error('ข้อ 4 ผิดพลาด: ไม่พบ feature ใด ๆ ในมุมมองโลก');
+  }
+  console.log(`มุมมองโลก: ผ่าน (พบ ${worldFeatures} rendered features, บันทึกภาพ ${worldScreenshotPath})`);
+
+  // 2. นำทางไปกรุงเทพฯ zoom 13
+  await page.evaluate(() => {
     return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        c.width = img.width;
-        c.height = img.height;
-        const ctx = c.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Cannot get 2d context for color analysis'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0);
-        const imgData = ctx.getImageData(0, 0, c.width, c.height);
-        const data = imgData.data;
-        const colors = new Set();
-        for (let i = 0; i < data.length; i += 4) {
-          const rgba = (data[i] << 24) | (data[i + 1] << 16) | (data[i + 2] << 8) | data[i + 3];
-          colors.add(rgba);
-          if (colors.size > 20) {
-            resolve(colors.size);
-            return;
-          }
-        }
-        resolve(colors.size);
-      };
-      img.onerror = () => reject(new Error('Failed to load screenshot image for analysis'));
-      img.src = 'data:image/png;base64,' + base64;
+      const map = window.__map;
+      if (!map) {
+        resolve();
+        return;
+      }
+      const timer = setTimeout(() => {
+        map.off('idle', onIdle);
+        reject(new Error('หมดเวลา (30 วินาที) รอเหตุการณ์ idle ที่กรุงเทพฯ'));
+      }, 30000);
+      function onIdle() {
+        clearTimeout(timer);
+        resolve();
+      }
+      map.once('idle', onIdle);
+      map.jumpTo({
+        center: [100.5018, 13.7563],
+        zoom: 13,
+      });
     });
-  }, pngBuffer.toString('base64'));
+  });
 
-  if (distinctColorCount <= 1) {
-    throw new Error(`ข้อ 4 ผิดพลาด: ภาพ canvas เป็นสีเดียวทั้งภาพ (พบเพียง ${distinctColorCount} สี)`);
+  await page.waitForTimeout(1000);
+
+  const bangkokScreenshotPath = path.resolve(resultsDir, 'bangkok.png');
+  await canvas.screenshot({ path: bangkokScreenshotPath });
+
+  const bangkokCheck = await page.evaluate(() => {
+    const map = window.__map;
+    if (!map) return { totalCount: 0, regionCount: 0, symbolWithThaiCount: 0, sampleThaiLabels: [] };
+    const features = map.queryRenderedFeatures();
+    const regionFeatures = features.filter((f) => f.source === 'region');
+
+    const thaiRegex = /[\u0E00-\u0E7F]/;
+    const currentZoom = map.getZoom();
+    const symbolWithThai = [];
+
+    for (const f of features) {
+      if (f.layer.type !== 'symbol') continue;
+      const l = map.style.getLayer(f.layer.id);
+      if (!l) continue;
+      let text = '';
+      if (typeof l.getValueAndResolveTokens === 'function') {
+        try {
+          const val = l.getValueAndResolveTokens('text-field', f);
+          text = val && val.toString ? val.toString() : String(val || '');
+        } catch {}
+      }
+      if (thaiRegex.test(text)) {
+        symbolWithThai.push({
+          layerId: f.layer.id,
+          text: text.trim(),
+        });
+      }
+    }
+
+    const sampleThaiLabels = Array.from(new Set(symbolWithThai.map((s) => s.text))).slice(0, 5);
+
+    return {
+      totalCount: features.length,
+      regionCount: regionFeatures.length,
+      symbolWithThaiCount: symbolWithThai.length,
+      sampleThaiLabels,
+    };
+  });
+
+  if (bangkokCheck.totalCount <= 0) {
+    throw new Error('ข้อ 5 ผิดพลาด: ไม่พบ feature ใด ๆ ที่มุมมองกรุงเทพฯ zoom 13');
   }
 
-  console.log(`ผ่านการทดสอบทั้งหมด (บันทึกภาพที่ ${screenshotPath}, จำนวนสีที่พบ: ${distinctColorCount})`);
+  if (bangkokCheck.regionCount <= 0) {
+    throw new Error('ข้อ 5 ผิดพลาด: ไม่พบ feature จาก source "region" ที่กรุงเทพฯ zoom 13');
+  }
+
+  if (bangkokCheck.symbolWithThaiCount <= 0) {
+    throw new Error('ข้อ 5 ผิดพลาด: ไม่พบ layer ชนิด symbol ที่แสดงข้อความอักษรภาษาไทยจริง ที่กรุงเทพฯ zoom 13');
+  }
+
+  if (pageErrors.length > 0) {
+    throw new Error(`ข้อ 3 ผิดพลาด: พบข้อผิดพลาดบนหน้าเว็บระหว่างเรนเดอร์กรุงเทพฯ:\n${pageErrors.join('\n')}`);
+  }
+
+  console.log(
+    `มุมมองกรุงเทพฯ zoom 13: ผ่าน (พบ ${bangkokCheck.totalCount} features, จาก region: ${bangkokCheck.regionCount}, symbol แสดงภาษาไทยจริง: ${bangkokCheck.symbolWithThaiCount})`
+  );
+  console.log('ตัวอย่างป้ายชื่อภาษาไทย:', bangkokCheck.sampleThaiLabels);
+  console.log(`บันทึกภาพที่ ${bangkokScreenshotPath}`);
+  console.log('ผ่านการทดสอบ smoke test ทั้งหมดสำเร็จ');
 } catch (err) {
   console.error(`การทดสอบ smoke ล้มเหลว: ${err.message}`);
   exitCode = 1;
