@@ -1,6 +1,8 @@
 {
-  "timestamp": "2026-11-17T03:08:02.072Z",
-  "commit": "fe631de",
+  "timestamp": "2026-11-17T04:10:01.089Z",
+  "commit": "2927062",
+  "commitDirty": false,
+  "label": "m3",
   "environment": {
     "chromeVersion": "157.0.8103.79",
     "webglRenderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
@@ -11,6 +13,7 @@
       "width": 1280,
       "height": 720
     },
+    "cacheMode": "cold browser context per run (IndexedDB/HTTP cache empty on start; shared local loopback Vite server)",
     "files": {
       "worldPmtilesPath": "data/world.pmtiles",
       "worldPmtilesBytes": 45128795,
@@ -23,18 +26,18 @@
     {
       "run": 1,
       "worldCold": {
-        "readyMs": 2073,
-        "requests": 10,
-        "bytes": 434517
+        "readyMs": 2437,
+        "requests": 9,
+        "bytes": 434390
       },
       "bangkokJump": {
-        "idleMs": 1086,
+        "idleMs": 1437,
         "requests": 8,
         "bytes": 722108
       },
       "panZoom": {
         "p50Ms": 16.7,
-        "p95Ms": 16.8,
+        "p95Ms": 16.9,
         "jankCount": 0,
         "totalFrames": 481
       }
@@ -42,18 +45,18 @@
     {
       "run": 2,
       "worldCold": {
-        "readyMs": 1045,
-        "requests": 10,
-        "bytes": 434517
+        "readyMs": 1146,
+        "requests": 9,
+        "bytes": 434390
       },
       "bangkokJump": {
-        "idleMs": 1008,
+        "idleMs": 1405,
         "requests": 8,
         "bytes": 722108
       },
       "panZoom": {
         "p50Ms": 16.7,
-        "p95Ms": 16.8,
+        "p95Ms": 17.1,
         "jankCount": 0,
         "totalFrames": 481
       }
@@ -61,18 +64,18 @@
     {
       "run": 3,
       "worldCold": {
-        "readyMs": 739,
-        "requests": 10,
-        "bytes": 434517
+        "readyMs": 1362,
+        "requests": 9,
+        "bytes": 434390
       },
       "bangkokJump": {
-        "idleMs": 1023,
+        "idleMs": 1747,
         "requests": 8,
         "bytes": 722108
       },
       "panZoom": {
         "p50Ms": 16.7,
-        "p95Ms": 16.8,
+        "p95Ms": 17.1,
         "jankCount": 0,
         "totalFrames": 481
       }
@@ -80,62 +83,62 @@
     {
       "run": 4,
       "worldCold": {
-        "readyMs": 1095,
-        "requests": 10,
-        "bytes": 434517
+        "readyMs": 1357,
+        "requests": 9,
+        "bytes": 434390
       },
       "bangkokJump": {
-        "idleMs": 1458,
+        "idleMs": 1477,
         "requests": 8,
         "bytes": 722108
       },
       "panZoom": {
         "p50Ms": 16.7,
-        "p95Ms": 16.8,
-        "jankCount": 1,
-        "totalFrames": 480
+        "p95Ms": 17.1,
+        "jankCount": 0,
+        "totalFrames": 481
       }
     },
     {
       "run": 5,
       "worldCold": {
-        "readyMs": 864,
-        "requests": 10,
-        "bytes": 434517
+        "readyMs": 1125,
+        "requests": 9,
+        "bytes": 434390
       },
       "bangkokJump": {
-        "idleMs": 1030,
+        "idleMs": 1421,
         "requests": 8,
         "bytes": 722108
       },
       "panZoom": {
         "p50Ms": 16.7,
-        "p95Ms": 16.8,
-        "jankCount": 1,
-        "totalFrames": 481
+        "p95Ms": 17.2,
+        "jankCount": 2,
+        "totalFrames": 480
       }
     }
   ],
   "summary": {
     "worldColdReadyMs": {
-      "median": 1045,
-      "min": 739,
-      "max": 2073
+      "median": 1357,
+      "min": 1125,
+      "max": 2437
     },
     "worldColdRequests": {
-      "median": 10,
-      "min": 10,
-      "max": 10
+      "median": 9,
+      "min": 9,
+      "max": 9
     },
     "worldColdBytes": {
-      "median": 434517,
-      "min": 434517,
-      "max": 434517
+      "median": 434390,
+      "min": 434390,
+      "max": 434390
     },
     "bangkokJumpIdleMs": {
-      "median": 1030,
-      "min": 1008,
-      "max": 1458
+      "median": 1437,
+      "min": 1405,
+      "max": 1747
     },
     "bangkokJumpRequests": {
       "median": 8,
@@ -153,14 +156,14 @@
       "max": 16.7
     },
     "panZoomP95Ms": {
-      "median": 16.8,
-      "min": 16.8,
-      "max": 16.8
+      "median": 17.1,
+      "min": 16.9,
+      "max": 17.2
     },
     "panZoomJankCount": {
       "median": 0,
       "min": 0,
-      "max": 1
+      "max": 2
     }
   }
 }

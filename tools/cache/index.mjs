@@ -412,9 +412,56 @@ export class IndexedDBStorageAdapter {
   }
 }
 
+export class EtagMismatch extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'EtagMismatch';
+  }
+}
+
+const _storageLocks = new WeakMap();
+const _dbNameLocks = new Map();
+
+function withStorageLock(storage, fn) {
+  const runWithWebLock = () => {
+    if (
+      storage &&
+      storage.dbName &&
+      typeof navigator !== 'undefined' &&
+      navigator.locks &&
+      typeof navigator.locks.request === 'function'
+    ) {
+      return navigator.locks.request(`pollen-cache:${storage.dbName}`, fn);
+    }
+    return fn();
+  };
+
+  if (storage && storage.dbName) {
+    const prev = _dbNameLocks.get(storage.dbName) || Promise.resolve();
+    const next = prev.then(runWithWebLock, runWithWebLock);
+    _dbNameLocks.set(storage.dbName, next.catch(() => {}));
+    return next;
+  }
+
+  if (storage) {
+    const prev = _storageLocks.get(storage) || Promise.resolve();
+    const next = prev.then(fn, fn);
+    _storageLocks.set(storage, next.catch(() => {}));
+    return next;
+  }
+
+  return fn();
+}
+
+function normalizeEtag(etag) {
+  if (!etag || typeof etag !== 'string') return undefined;
+  if (etag.startsWith('W/')) return undefined;
+  return etag;
+}
+
 export class TileCache {
   constructor(options = {}) {
-    this.maxBytes = options.maxBytes || 50 * 1024 * 1024; // ค่าตั้งต้น 50 MB
+    this.maxBytes = options.maxBytes || 50 * 1024 * 1024; // ค่าตั้งต้น 50 MiB
     this._requestedStorage = options.storage;
     this.storage = null;
     this._storageInitPromise = null;
@@ -451,6 +498,16 @@ export class TileCache {
     return this._storageInitPromise;
   }
 
+  _enqueueMutation(taskFn) {
+    const run = async () => {
+      const storage = await this._getStorage();
+      return withStorageLock(storage, () => taskFn(storage));
+    };
+    const res = this._writeLock.then(run, run);
+    this._writeLock = res.catch(() => {});
+    return res;
+  }
+
   _makeKey(url, offset, length) {
     return `${url}#offset=${offset}&length=${length}`;
   }
@@ -475,17 +532,16 @@ export class TileCache {
       return;
     }
 
-    // จัดคิวให้ทำงานทีละคำขอ (Serialized Lock) ป้องกัน race condition เมื่อมี tile โหลดพร้อมกัน
-    const runPut = async () => {
-      const storage = await this._getStorage();
+    // จัดคิวร่วมระดับ storage/DB ป้องกัน quota overrun ทั้งภายในและข้าม instance
+    return this._enqueueMutation(async (storage) => {
       const key = this._makeKey(url, offset, length);
 
       try {
-        await this._ensureQuota(storage, itemSize);
+        await this._ensureQuota(storage, itemSize, key);
         await storage.set(key, data, metadata);
       } catch (err) {
-        if (err.name === 'QuotaExceededError' || /quota/i.test(err.message)) {
-          await this._pruneLRU(storage, 0.3);
+        if (err && (err.name === 'QuotaExceededError' || /quota/i.test(err.message || ''))) {
+          await this._pruneLRU(storage, 0.3, key);
           try {
             await storage.set(key, data, metadata);
           } catch {}
@@ -493,15 +549,21 @@ export class TileCache {
           throw err;
         }
       }
-    };
-
-    this._writeLock = this._writeLock.then(runPut, runPut);
-    return this._writeLock;
+    });
   }
 
-  async _ensureQuota(storage, requiredBytes) {
+  async _ensureQuota(storage, requiredBytes, targetKey) {
     let currentBytes = await storage.getTotalBytes();
-    if (currentBytes + requiredBytes <= this.maxBytes) {
+    let existingSize = 0;
+    if (targetKey && typeof storage.getMetadata === 'function') {
+      const existingMeta = await storage.getMetadata(targetKey);
+      if (existingMeta) {
+        existingSize = existingMeta.size || 0;
+      }
+    }
+
+    const netRequired = requiredBytes - existingSize;
+    if (currentBytes + netRequired <= this.maxBytes) {
       return;
     }
 
@@ -509,8 +571,11 @@ export class TileCache {
     metaList.sort((a, b) => a.lastUsed - b.lastUsed);
 
     for (const item of metaList) {
-      if (currentBytes + requiredBytes <= this.maxBytes) {
+      if (currentBytes + netRequired <= this.maxBytes) {
         break;
+      }
+      if (targetKey && item.key === targetKey) {
+        continue;
       }
       await storage.delete(item.key);
       currentBytes -= item.size;
@@ -518,19 +583,19 @@ export class TileCache {
     }
   }
 
-  async _pruneLRU(storage, fraction = 0.3) {
+  async _pruneLRU(storage, fraction = 0.3, excludeKey) {
     const metaList = await storage.getAllMetadata();
-    metaList.sort((a, b) => a.lastUsed - b.lastUsed);
-    const countToDelete = Math.max(1, Math.floor(metaList.length * fraction));
-    for (let i = 0; i < countToDelete && i < metaList.length; i++) {
-      await storage.delete(metaList[i].key);
+    const candidates = excludeKey ? metaList.filter((m) => m.key !== excludeKey) : metaList;
+    candidates.sort((a, b) => a.lastUsed - b.lastUsed);
+    const countToDelete = Math.max(1, Math.floor(candidates.length * fraction));
+    for (let i = 0; i < countToDelete && i < candidates.length; i++) {
+      await storage.delete(candidates[i].key);
       this.evictions++;
     }
   }
 
   async invalidateUrl(url) {
-    const runInvalidate = async () => {
-      const storage = await this._getStorage();
+    return this._enqueueMutation(async (storage) => {
       const keys = await storage.getAllKeys();
       const prefix = `${url}#`;
       for (const k of keys) {
@@ -538,21 +603,16 @@ export class TileCache {
           await storage.delete(k);
         }
       }
-    };
-    this._writeLock = this._writeLock.then(runInvalidate, runInvalidate);
-    return this._writeLock;
+    });
   }
 
   async clear() {
-    const runClear = async () => {
-      const storage = await this._getStorage();
+    return this._enqueueMutation(async (storage) => {
       await storage.clear();
       this.hits = 0;
       this.misses = 0;
       this.evictions = 0;
-    };
-    this._writeLock = this._writeLock.then(runClear, runClear);
-    return this._writeLock;
+    });
   }
 
   async getStats() {
@@ -576,7 +636,9 @@ export class CachedSource {
     this.rawSource = typeof url === 'string' ? null : url;
     this.cache = cache;
     this.options = options;
-    this.currentEtag = options.etag || undefined;
+    this.currentEtag = normalizeEtag(options.etag);
+    this.EtagMismatchClass = options.EtagMismatchClass || EtagMismatch;
+    this._mustReload = false;
   }
 
   getKey() {
@@ -590,13 +652,20 @@ export class CachedSource {
       throw err;
     }
 
-    const expectedEtag = etag || this.currentEtag;
+    const expectedEtag = normalizeEtag(etag) || this.currentEtag;
 
     // 1. ตรวจสอบในแคช
     const cached = await this.cache.get(this.url, offset, length);
+    if (signal && signal.aborted) {
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
+
     if (cached) {
+      const cachedEtag = normalizeEtag(cached.etag);
       // ตรวจสอบความสอดคล้องของ ETag/Revision
-      if (!expectedEtag || !cached.etag || cached.etag === expectedEtag) {
+      if (!expectedEtag || cachedEtag === expectedEtag) {
         return {
           data: cached.data,
           etag: cached.etag,
@@ -606,16 +675,29 @@ export class CachedSource {
       // ถ้า ETag ไม่ตรงกับที่คาดหวัง ให้ถือว่าแคชเก่าไม่ตรงรุ่น
     }
 
-    if (signal && signal.aborted) {
-      const err = new Error('The operation was aborted');
-      err.name = 'AbortError';
-      throw err;
-    }
-
     // 2. ดึงจากเครือข่ายหรือแหล่งข้อมูลหลัก
     let rangeResponse;
     if (this.rawSource) {
       rangeResponse = await this.rawSource.getBytes(offset, length, signal, expectedEtag);
+      if (signal && signal.aborted) {
+        const err = new Error('The operation was aborted');
+        err.name = 'AbortError';
+        throw err;
+      }
+      if (rangeResponse && rangeResponse.data && rangeResponse.data.byteLength > length) {
+        throw new Error(
+          `ขนาดข้อมูลจากแหล่งข้อมูล (${rangeResponse.data.byteLength}) เกินความยาวที่ร้องขอ (${length})`
+        );
+      }
+      const rawEtag = normalizeEtag(rangeResponse?.etag);
+      if (expectedEtag && rawEtag && rawEtag !== expectedEtag) {
+        await this.cache.invalidateUrl(this.url).catch(() => {});
+        this.currentEtag = undefined;
+        this._mustReload = true;
+        throw new this.EtagMismatchClass(
+          `ETag mismatch from rawSource (expected: ${expectedEtag}, got: ${rawEtag})`
+        );
+      }
     } else {
       const headers = new Headers();
       headers.set('Range', `bytes=${offset}-${offset + length - 1}`);
@@ -623,38 +705,159 @@ export class CachedSource {
         headers.set('If-Match', expectedEtag);
       }
 
-      const res = await fetch(this.url, {
+      let res = await fetch(this.url, {
         headers,
         signal,
+        cache: this._mustReload ? 'reload' : undefined,
       });
 
+      // กรณีไฟล์ขนาดเล็กกว่า 16KB ที่ขอ offset=0 แล้วเซิร์ฟเวอร์ตอบ 416
+      if (offset === 0 && res.status === 416) {
+        const cr = res.headers.get('Content-Range');
+        if (cr && cr.startsWith('bytes */')) {
+          const actualTotal = Number(cr.slice(8));
+          if (Number.isFinite(actualTotal) && actualTotal > 0 && actualTotal < length) {
+            const retryHeaders = new Headers();
+            retryHeaders.set('Range', `bytes=0-${actualTotal - 1}`);
+            if (expectedEtag) {
+              retryHeaders.set('If-Match', expectedEtag);
+            }
+            res = await fetch(this.url, {
+              headers: retryHeaders,
+              signal,
+              cache: 'reload',
+            });
+          }
+        }
+      }
+
+      const newEtag = normalizeEtag(res.headers.get('ETag'));
+
+      // HTTP 412 / 416 หรือ ETag เปลี่ยน -> ล้างแคชเก่าแล้วโยน EtagMismatch ให้ PMTiles โหลด header ใหม่
+      if (
+        res.status === 412 ||
+        res.status === 416 ||
+        (expectedEtag && newEtag && newEtag !== expectedEtag)
+      ) {
+        try {
+          await res.body?.cancel();
+        } catch {}
+        await this.cache.invalidateUrl(this.url).catch(() => {});
+        this.currentEtag = undefined;
+        this._mustReload = true;
+        throw new this.EtagMismatchClass(
+          `ETag mismatch (expected: ${expectedEtag || 'none'}, got: ${newEtag || res.status})`
+        );
+      }
+
       if (res.status !== 200 && res.status !== 206) {
+        try {
+          await res.body?.cancel();
+        } catch {}
         throw new Error(`คำขอดึงช่วงไบต์ล้มเหลว (status: ${res.status})`);
       }
 
+      // ตรวจสอบขอบเขต HTTP Range / Content-Length ก่อนอ่าน body
+      let expectedSliceLength = null;
+      if (res.status === 200) {
+        if (offset !== 0) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error(`เซิร์ฟเวอร์ตอบ HTTP 200 ทั้งไฟล์สำหรับคำขอ offset=${offset}`);
+        }
+        const clHeader = res.headers.get('Content-Length');
+        if (clHeader === null) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error('HTTP 200 ต้องระบุ Content-Length เพื่อยืนยันขนาดข้อมูล');
+        }
+        const cl = Number(clHeader);
+        if (!Number.isFinite(cl) || cl < 0 || cl > length) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error(`HTTP 200 Content-Length (${clHeader}) เกินความยาวที่ร้องขอ (${length})`);
+        }
+        expectedSliceLength = cl;
+      } else if (res.status === 206) {
+        const contentRange = res.headers.get('Content-Range');
+        if (!contentRange) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error('HTTP 206 ต้องระบุ Content-Range เพื่อยืนยันตำแหน่งช่วงไบต์');
+        }
+        const match = contentRange.match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
+        if (!match) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error(`รูปแบบ Content-Range ไม่ถูกต้อง: ${contentRange}`);
+        }
+        const start = Number(match[1]);
+        const end = Number(match[2]);
+        const total = match[3] === '*' ? null : Number(match[3]);
+        const sliceLen = end - start + 1;
+        const isAtEof = total !== null && end + 1 === total;
+        if (
+          start !== offset ||
+          end < start ||
+          sliceLen > length ||
+          (total !== null && end >= total) ||
+          (sliceLen < length && !isAtEof)
+        ) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error(
+            `ช่วงไบต์จากเซิร์ฟเวอร์ไม่ตรงหรือมาไม่ครบตามคำขอ (ขอ ${offset}+${length}; ได้ ${contentRange})`
+          );
+        }
+        expectedSliceLength = sliceLen;
+      }
+
       const buf = await res.arrayBuffer();
+      if (signal && signal.aborted) {
+        const err = new Error('The operation was aborted');
+        err.name = 'AbortError';
+        throw err;
+      }
+      if (buf.byteLength > length) {
+        throw new Error(`ขนาดข้อมูล (${buf.byteLength}) เกินความยาวที่ร้องขอ (${length})`);
+      }
+      if (expectedSliceLength !== null && buf.byteLength !== expectedSliceLength) {
+        throw new Error(
+          `ขนาดข้อมูล (${buf.byteLength}) ไม่ตรงกับขนาดที่ระบุใน header (${expectedSliceLength})`
+        );
+      }
+
       rangeResponse = {
         data: buf,
-        etag: res.headers.get('ETag') || undefined,
+        etag: newEtag,
         cacheControl: res.headers.get('Cache-Control') || undefined,
       };
     }
 
-    // 3. ตรวจสอบว่ามี ETag ใหม่หรือไม่
-    if (rangeResponse && rangeResponse.etag) {
-      if (this.currentEtag && this.currentEtag !== rangeResponse.etag) {
-        // ETag ของ archive เปลี่ยน -> ลบแคชช่วงไบต์เดิมของ URL นี้ที่อาจไม่ตรงรุ่น
-        this.cache.invalidateUrl(this.url).catch(() => {});
+    // 3. ตรวจสอบและอัปเดต ETag ปัจจุบัน
+    const finalEtag = normalizeEtag(rangeResponse?.etag);
+    if (finalEtag) {
+      if (this.currentEtag && this.currentEtag !== finalEtag) {
+        await this.cache.invalidateUrl(this.url).catch(() => {});
       }
-      this.currentEtag = rangeResponse.etag;
+      this.currentEtag = finalEtag;
     }
+    this._mustReload = false;
 
-    // 4. บันทึกลงแคช
+    // 4. บันทึกลงแคช (รอให้เสร็จเพื่อให้สถิติ/ออฟไลน์สอดคล้องทันที)
     if (rangeResponse && rangeResponse.data) {
-      this.cache.put(this.url, offset, length, rangeResponse.data, {
-        etag: rangeResponse.etag,
-        cacheControl: rangeResponse.cacheControl,
-      }).catch(() => {});
+      await this.cache
+        .put(this.url, offset, length, rangeResponse.data, {
+          etag: finalEtag,
+          cacheControl: rangeResponse.cacheControl,
+        })
+        .catch(() => {});
     }
 
     return rangeResponse;

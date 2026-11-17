@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { TileCache, MemoryStorageAdapter, CachedSource } from './index.mjs';
+import { TileCache, MemoryStorageAdapter, CachedSource, EtagMismatch } from './index.mjs';
 
 async function runTests() {
   console.log('--- เริ่มการทดสอบ pollen-cache ---');
@@ -218,24 +218,188 @@ async function runTests() {
     console.log('   ผ่าน: ล้างแคชและรีเซ็ตสถิติเรียบร้อย');
   }
 
-  // 8. ทดสอบความสอดคล้องของเพดานขนาดเมื่อมีหลาย cache instance ใช้งานที่เก็บข้อมูลร่วมกัน
+  // 8. ทดสอบหลาย cache instance เขียนพร้อมกัน (Concurrent Cross-Instance Locking)
   {
-    console.log('8. ทดสอบหลาย cache instance ใช้งานที่เก็บข้อมูลร่วมกัน...');
+    console.log('8. ทดสอบหลาย cache instance เขียนพร้อมกัน (Concurrent)...');
     const sharedStorage = new MemoryStorageAdapter();
     const cache1 = new TileCache({ maxBytes: 30, storage: sharedStorage });
     const cache2 = new TileCache({ maxBytes: 30, storage: sharedStorage });
 
-    await cache1.put('http://localhost/shared.pmtiles', 0, 20, new Uint8Array(20).buffer);
-    assert.strictEqual(await sharedStorage.getTotalBytes(), 20, 'ขนาดรวมเริ่มต้น 20 ไบต์');
-
-    // Instance ที่สองบันทึก 15 ไบต์ -> ขนาดรวมต้องไม่เกินเพดาน 30 ไบต์ (ต้อง evict ข้อมูลของ instance แรก)
-    await cache2.put('http://localhost/shared.pmtiles', 20, 15, new Uint8Array(15).buffer);
+    await Promise.all([
+      cache1.put('http://localhost/shared.pmtiles', 0, 20, new Uint8Array(20).buffer),
+      cache2.put('http://localhost/shared.pmtiles', 20, 20, new Uint8Array(20).buffer),
+    ]);
     const totalBytesAfter = await sharedStorage.getTotalBytes();
     assert.strictEqual(totalBytesAfter <= 30, true, `ขนาดรวม (${totalBytesAfter} B) ต้องไม่เกิน 30 B`);
-    console.log('   ผ่าน: หลาย instance เคารพเพดานขนาดร่วมกันอย่างถูกต้อง');
+    assert.strictEqual(totalBytesAfter, 20, 'ต้อง evict เหลือ 1 รายการ (20 B)');
+    console.log('   ผ่าน: หลาย instance เขียนพร้อมกันเคารพเพดานร่วมกันอย่างถูกต้อง');
   }
 
-  console.log('--- ผ่านการทดสอบ pollen-cache ทั้งหมด 8/8 ข้อเรียบร้อย ---');
+  // 9. ทดสอบเขียนทับ key เดิมโดยไม่ขับรายการอื่นทิ้งเกินจำเป็น
+  {
+    console.log('9. ทดสอบเขียนทับ key เดิมโดยไม่ evict รายการอื่นเกินจำเป็น...');
+    const storage = new MemoryStorageAdapter();
+    const cache = new TileCache({ maxBytes: 20, storage });
+    const url = 'http://localhost/overwrite.pmtiles';
+
+    await cache.put(url, 0, 10, new Uint8Array(10).fill(1).buffer);
+    await cache.put(url, 10, 10, new Uint8Array(10).fill(2).buffer);
+
+    // เขียนทับ B ขนาดเท่าเดิม 10 B -> ไม่ควรขับ A ทิ้ง
+    await cache.put(url, 10, 10, new Uint8Array(10).fill(3).buffer);
+
+    const a = await cache.get(url, 0, 10);
+    const b = await cache.get(url, 10, 10);
+    assert.notStrictEqual(a, null, 'รายการ A ต้องไม่ถูก evict เมื่อเขียนทับ B ขนาดเท่าเดิม');
+    assert.notStrictEqual(b, null, 'รายการ B ต้องยังอยู่');
+    assert.strictEqual(new Uint8Array(b.data)[0], 3, 'ข้อมูล B ต้องถูกอัปเดต');
+    assert.strictEqual(await storage.getTotalBytes(), 20, 'ขนาดรวมยังเป็น 20 B');
+    console.log('   ผ่าน: เขียนทับ key เดิมคำนวณขนาดสุทธิถูกต้อง');
+  }
+
+  // 10. ทดสอบ Abort ระหว่างรออ่าน cache hit
+  {
+    console.log('10. ทดสอบ Abort ระหว่างรออ่าน cache hit...');
+    const baseStorage = new MemoryStorageAdapter();
+    const slowStorage = {
+      get: async (key) => {
+        await new Promise((r) => setTimeout(r, 30));
+        return baseStorage.get(key);
+      },
+      set: (k, d, m) => baseStorage.set(k, d, m),
+      delete: (k) => baseStorage.delete(k),
+      clear: () => baseStorage.clear(),
+      getAllKeys: () => baseStorage.getAllKeys(),
+      getMetadata: (k) => baseStorage.getMetadata(k),
+      getAllMetadata: () => baseStorage.getAllMetadata(),
+      getTotalBytes: () => baseStorage.getTotalBytes(),
+    };
+    const cache = new TileCache({ maxBytes: 1000, storage: slowStorage });
+    const url = 'http://localhost/abort-hit.pmtiles';
+    await cache.put(url, 0, 10, new Uint8Array(10).buffer);
+
+    const cachedSource = new CachedSource(url, cache);
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 10);
+
+    let abortCaught = false;
+    try {
+      await cachedSource.getBytes(0, 10, controller.signal);
+    } catch (err) {
+      if (err.name === 'AbortError') abortCaught = true;
+    }
+    assert.strictEqual(abortCaught, true, 'ต้องโยน AbortError เมื่อ abort ระหว่าง await cache hit');
+    console.log('   ผ่าน: Abort ระหว่าง cache hit ถูกยกเลิกถูกต้อง');
+  }
+
+  // 11. ทดสอบส่ง EtagMismatch และ invalidate เมื่อเซิร์ฟเวอร์ตอบ 412 หรือ ETag เปลี่ยน
+  {
+    console.log('11. ทดสอบ EtagMismatch และ invalidate เมื่อ ETag เปลี่ยน / HTTP 412...');
+    const storage = new MemoryStorageAdapter();
+    const cache = new TileCache({ maxBytes: 1000, storage });
+    const url = 'http://localhost/etag-http.pmtiles';
+
+    await cache.put(url, 0, 16, new Uint8Array(16).fill(1).buffer, { etag: 'v1' });
+
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () =>
+        new Response(new Uint8Array(8).fill(2), {
+          status: 206,
+          headers: {
+            'Content-Range': 'bytes 16-23/100',
+            'ETag': 'v2',
+          },
+        });
+
+      const cachedSource = new CachedSource(url, cache, { etag: 'v1' });
+      let etagErr = null;
+      try {
+        await cachedSource.getBytes(16, 8, null, 'v1');
+      } catch (err) {
+        etagErr = err;
+      }
+      assert.strictEqual(etagErr instanceof EtagMismatch, true, 'ต้องโยน EtagMismatch เมื่อ ETag เปลี่ยน');
+      assert.strictEqual((await cache.getStats()).entryCount, 0, 'แคชเก่าของ URL ต้องถูกล้างทันที');
+
+      // ทดสอบ HTTP 412
+      await cache.put(url, 0, 16, new Uint8Array(16).fill(1).buffer, { etag: 'v1' });
+      globalThis.fetch = async () => new Response(null, { status: 412, headers: { 'ETag': 'v2' } });
+      let err412 = null;
+      try {
+        await cachedSource.getBytes(16, 8, null, 'v1');
+      } catch (err) {
+        err412 = err;
+      }
+      assert.strictEqual(err412 instanceof EtagMismatch, true, 'HTTP 412 ต้องโยน EtagMismatch');
+      assert.strictEqual((await cache.getStats()).entryCount, 0, 'แคชต้องถูกล้างเมื่อ 412');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+    console.log('   ผ่าน: EtagMismatch และการล้างแคชทำงานสอดคล้องกับ PMTiles');
+  }
+
+  // 12. ทดสอบปฏิเสธ HTTP 200 ทั้งไฟล์หรือ Content-Range ไม่ตรงคำขอ
+  {
+    console.log('12. ทดสอบปฏิเสธ HTTP 200 ทั้ง archive หรือ Content-Range ผิดช่วง...');
+    const storage = new MemoryStorageAdapter();
+    const cache = new TileCache({ maxBytes: 1000, storage });
+    const url = 'http://localhost/range-check.pmtiles';
+    const cachedSource = new CachedSource(url, cache);
+
+    const origFetch = globalThis.fetch;
+    try {
+      // กรณี server ตอบ HTTP 200 (8 B) สำหรับคำขอ offset=4, len=2
+      globalThis.fetch = async () => new Response(new Uint8Array(8), { status: 200, headers: { 'Content-Length': '8' } });
+      await assert.rejects(
+        () => cachedSource.getBytes(4, 2),
+        /HTTP 200/,
+        'ต้องปฏิเสธ HTTP 200 เมื่อ offset != 0'
+      );
+      assert.strictEqual((await cache.getStats()).entryCount, 0, 'ห้ามแคชข้อมูลที่ขอบเขตผิด');
+
+      // กรณี server ตอบ HTTP 206 แต่ Content-Range ผิดช่วง
+      globalThis.fetch = async () =>
+        new Response(new Uint8Array(8), { status: 206, headers: { 'Content-Range': 'bytes 0-7/8' } });
+      await assert.rejects(
+        () => cachedSource.getBytes(4, 2),
+        /ช่วงไบต์/,
+        'ต้องปฏิเสธ Content-Range ที่ไม่ตรงคำขอ'
+      );
+      assert.strictEqual((await cache.getStats()).entryCount, 0, 'ห้ามแคชข้อมูลที่ Content-Range ผิด');
+
+      // กรณี server ตอบ HTTP 206 โดยไม่มี Content-Range
+      globalThis.fetch = async () => new Response(new Uint8Array(4), { status: 206 });
+      await assert.rejects(
+        () => cachedSource.getBytes(4, 4),
+        /Content-Range/,
+        'ต้องปฏิเสธ HTTP 206 ที่ไม่ระบุ Content-Range'
+      );
+      assert.strictEqual((await cache.getStats()).entryCount, 0, 'ห้ามแคช 206 ที่ไม่มี Content-Range');
+
+      // กรณี server ตอบช่วงสั้นกว่าคำขอและไม่ใช่จุดสิ้นสุดไฟล์ (4-5/100 สำหรับคำขอ 4+4)
+      globalThis.fetch = async () =>
+        new Response(new Uint8Array(2), { status: 206, headers: { 'Content-Range': 'bytes 4-5/100' } });
+      await assert.rejects(
+        () => cachedSource.getBytes(4, 4),
+        /ไม่ครบ/,
+        'ต้องปฏิเสธช่วงไบต์ที่สั้นกว่าคำขอเมื่อไม่ใช่ EOF'
+      );
+      assert.strictEqual((await cache.getStats()).entryCount, 0, 'ห้ามแคชข้อมูลไม่ครบช่วงใต้ key ช่วงเต็ม');
+
+      // กรณีจุดสิ้นสุดไฟล์จริง (เช่น archive ขนาดเล็ก 4 B ขอ 0+16 ได้ bytes 0-3/4) -> ต้องผ่านและแคชได้ 4 B
+      globalThis.fetch = async () =>
+        new Response(new Uint8Array([1, 2, 3, 4]), { status: 206, headers: { 'Content-Range': 'bytes 0-3/4' } });
+      const eofRes = await cachedSource.getBytes(0, 16);
+      assert.strictEqual(eofRes.data.byteLength, 4, 'อ่านช่วงสิ้นสุดไฟล์ (EOF) ต้องสำเร็จ');
+      assert.strictEqual((await cache.getStats()).totalBytes, 4, 'ขนาดในแคชต้องเท่ากับ 4 B');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+    console.log('   ผ่าน: ตรวจสอบขอบเขต HTTP 200/206, Content-Range, ข้อมูลไม่ครบ และ EOF ถูกต้อง');
+  }
+
+  console.log('--- ผ่านการทดสอบ pollen-cache ทั้งหมด 12/12 ข้อเรียบร้อย ---');
 }
 
 runTests().catch((err) => {
