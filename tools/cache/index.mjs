@@ -767,44 +767,55 @@ export class CachedSource {
           throw new Error(`เซิร์ฟเวอร์ตอบ HTTP 200 ทั้งไฟล์สำหรับคำขอ offset=${offset}`);
         }
         const clHeader = res.headers.get('Content-Length');
-        if (clHeader !== null) {
-          const cl = Number(clHeader);
-          if (!Number.isFinite(cl) || cl < 0 || cl > length) {
-            try {
-              await res.body?.cancel();
-            } catch {}
-            throw new Error(`HTTP 200 Content-Length (${clHeader}) เกินความยาวที่ร้องขอ (${length})`);
-          }
+        if (clHeader === null) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error('HTTP 200 ต้องระบุ Content-Length เพื่อยืนยันขนาดข้อมูล');
         }
+        const cl = Number(clHeader);
+        if (!Number.isFinite(cl) || cl < 0 || cl > length) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error(`HTTP 200 Content-Length (${clHeader}) เกินความยาวที่ร้องขอ (${length})`);
+        }
+        expectedSliceLength = cl;
       } else if (res.status === 206) {
         const contentRange = res.headers.get('Content-Range');
-        if (contentRange) {
-          const match = contentRange.match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
-          if (!match) {
-            try {
-              await res.body?.cancel();
-            } catch {}
-            throw new Error(`รูปแบบ Content-Range ไม่ถูกต้อง: ${contentRange}`);
-          }
-          const start = Number(match[1]);
-          const end = Number(match[2]);
-          const total = match[3] === '*' ? null : Number(match[3]);
-          const sliceLen = end - start + 1;
-          if (
-            start !== offset ||
-            end < start ||
-            sliceLen > length ||
-            (total !== null && end >= total)
-          ) {
-            try {
-              await res.body?.cancel();
-            } catch {}
-            throw new Error(
-              `ช่วงไบต์จากเซิร์ฟเวอร์ไม่ตรงคำขอ (ขอ ${offset}+${length}; ได้ ${contentRange})`
-            );
-          }
-          expectedSliceLength = sliceLen;
+        if (!contentRange) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error('HTTP 206 ต้องระบุ Content-Range เพื่อยืนยันตำแหน่งช่วงไบต์');
         }
+        const match = contentRange.match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
+        if (!match) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error(`รูปแบบ Content-Range ไม่ถูกต้อง: ${contentRange}`);
+        }
+        const start = Number(match[1]);
+        const end = Number(match[2]);
+        const total = match[3] === '*' ? null : Number(match[3]);
+        const sliceLen = end - start + 1;
+        const isAtEof = total !== null && end + 1 === total;
+        if (
+          start !== offset ||
+          end < start ||
+          sliceLen > length ||
+          (total !== null && end >= total) ||
+          (sliceLen < length && !isAtEof)
+        ) {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          throw new Error(
+            `ช่วงไบต์จากเซิร์ฟเวอร์ไม่ตรงหรือมาไม่ครบตามคำขอ (ขอ ${offset}+${length}; ได้ ${contentRange})`
+          );
+        }
+        expectedSliceLength = sliceLen;
       }
 
       const buf = await res.arrayBuffer();
@@ -818,7 +829,7 @@ export class CachedSource {
       }
       if (expectedSliceLength !== null && buf.byteLength !== expectedSliceLength) {
         throw new Error(
-          `ขนาดข้อมูล (${buf.byteLength}) ไม่ตรงกับ Content-Range (${expectedSliceLength})`
+          `ขนาดข้อมูล (${buf.byteLength}) ไม่ตรงกับขนาดที่ระบุใน header (${expectedSliceLength})`
         );
       }
 

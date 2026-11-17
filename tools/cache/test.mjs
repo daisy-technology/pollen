@@ -367,10 +367,36 @@ async function runTests() {
         'ต้องปฏิเสธ Content-Range ที่ไม่ตรงคำขอ'
       );
       assert.strictEqual((await cache.getStats()).entryCount, 0, 'ห้ามแคชข้อมูลที่ Content-Range ผิด');
+
+      // กรณี server ตอบ HTTP 206 โดยไม่มี Content-Range
+      globalThis.fetch = async () => new Response(new Uint8Array(4), { status: 206 });
+      await assert.rejects(
+        () => cachedSource.getBytes(4, 4),
+        /Content-Range/,
+        'ต้องปฏิเสธ HTTP 206 ที่ไม่ระบุ Content-Range'
+      );
+      assert.strictEqual((await cache.getStats()).entryCount, 0, 'ห้ามแคช 206 ที่ไม่มี Content-Range');
+
+      // กรณี server ตอบช่วงสั้นกว่าคำขอและไม่ใช่จุดสิ้นสุดไฟล์ (4-5/100 สำหรับคำขอ 4+4)
+      globalThis.fetch = async () =>
+        new Response(new Uint8Array(2), { status: 206, headers: { 'Content-Range': 'bytes 4-5/100' } });
+      await assert.rejects(
+        () => cachedSource.getBytes(4, 4),
+        /ไม่ครบ/,
+        'ต้องปฏิเสธช่วงไบต์ที่สั้นกว่าคำขอเมื่อไม่ใช่ EOF'
+      );
+      assert.strictEqual((await cache.getStats()).entryCount, 0, 'ห้ามแคชข้อมูลไม่ครบช่วงใต้ key ช่วงเต็ม');
+
+      // กรณีจุดสิ้นสุดไฟล์จริง (เช่น archive ขนาดเล็ก 4 B ขอ 0+16 ได้ bytes 0-3/4) -> ต้องผ่านและแคชได้ 4 B
+      globalThis.fetch = async () =>
+        new Response(new Uint8Array([1, 2, 3, 4]), { status: 206, headers: { 'Content-Range': 'bytes 0-3/4' } });
+      const eofRes = await cachedSource.getBytes(0, 16);
+      assert.strictEqual(eofRes.data.byteLength, 4, 'อ่านช่วงสิ้นสุดไฟล์ (EOF) ต้องสำเร็จ');
+      assert.strictEqual((await cache.getStats()).totalBytes, 4, 'ขนาดในแคชต้องเท่ากับ 4 B');
     } finally {
       globalThis.fetch = origFetch;
     }
-    console.log('   ผ่าน: ปฏิเสธการตอบช่วงไบต์ผิดขอบเขตและไม่บันทึกลงแคช');
+    console.log('   ผ่าน: ตรวจสอบขอบเขต HTTP 200/206, Content-Range, ข้อมูลไม่ครบ และ EOF ถูกต้อง');
   }
 
   console.log('--- ผ่านการทดสอบ pollen-cache ทั้งหมด 12/12 ข้อเรียบร้อย ---');
