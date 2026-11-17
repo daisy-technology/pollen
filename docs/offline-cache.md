@@ -72,7 +72,7 @@
 9. เขียนทับ key เดิมโดยคำนวณขนาดสุทธิ ไม่ขับรายการอื่นเกินจำเป็น
 10. ยกเลิก `AbortSignal` ระหว่างรอ `await` อ่าน cache hit
 11. โยน `EtagMismatch` และล้างแคช URL เมื่อ response ETag เปลี่ยนหรือเซิร์ฟเวอร์ตอบ HTTP 412
-12. ปฏิเสธการตอบ HTTP 200 ทั้ง archive เมื่อ `offset != 0` หรือ `Content-Range` ผิดช่วงโดยไม่บันทึกลงแคช
+12. ตรวจขอบเขต HTTP 200 (`Content-Length` และ `offset == 0`) และ 206 (`Content-Range`, ปฏิเสธ header หาย/ช่วงไม่ครบที่ไม่ใช่ EOF, และรองรับช่วงสิ้นสุดไฟล์ EOF จริง)
 
 ### 4.2 การทดสอบเว็บ ออฟไลน์ และ error startup (`apps/web/tests/smoke.mjs`)
 - **Path traversal**: ทดสอบ `/assets/..%2f...` ได้ HTTP 403
@@ -84,20 +84,23 @@
   - `world.pmtiles` เสียหาย (header ไม่ใช่ `PMTiles`): แสดงข้อความ `เสียหาย`
   - `region.pmtiles` ไม่มี (404): แสดงภาพรวมโลกได้ตามปกติ พร้อมข้อความ `ยังไม่มีข้อมูลละเอียด`
 
-### 4.3 ผลวัดประสิทธิภาพ (`scripts/check.sh bench` — commit `a1e4652`, `commitDirty: false`)
-ไฟล์ผลลัพธ์: [`bench/results/2026-11-17_10-59-57_m3.json`](../bench/results/2026-11-17_10-59-57_m3.json) เทียบกับ [`bench/baseline.json`](../bench/baseline.json) (จำนวน **5** รอบ):
+### 4.3 ผลวัดประสิทธิภาพ (`scripts/check.sh bench` — commit `2927062`, `commitDirty: false`)
+ไฟล์ผลลัพธ์: [`bench/results/2026-11-17_11-10-01_m3.json`](../bench/results/2026-11-17_11-10-01_m3.json) เทียบกับ [`bench/baseline.json`](../bench/baseline.json) (จำนวน **5** รอบ):
 
 | เมตริก | Baseline M1 | M3 (Median) | Min | Max | เทียบ Baseline |
 |---|---:|---:|---:|---:|---:|
-| `world-cold: ready time` (ms) | 1,760 | **953** | 866 | 2,008 | **-45.9%** |
+| `world-cold: ready time` (ms) | 1,760 | **1,357** | 1,125 | 2,437 | **-22.9%** |
 | `world-cold: requests` (`world.pmtiles`) | 10 | **9** | 9 | 9 | **-10.0%** |
 | `world-cold: bytes` (`world.pmtiles`) | 434,391 | **434,390** | 434,390 | 434,390 | -0.0% |
-| `bangkok-jump: idle time` (ms) | 1,035 | **1,033** | 1,009 | 1,094 | -0.2% |
+| `bangkok-jump: idle time` (ms) | 1,035 | **1,437** | 1,405 | 1,747 | **+38.8%** |
 | `bangkok-jump: requests` (`region.pmtiles`) | 8 | **8** | 8 | 8 | 0.0% |
 | `bangkok-jump: bytes` (`region.pmtiles`) | 722,108 | **722,108** | 722,108 | 722,108 | 0.0% |
-| `pan-zoom: p50` / `p95` (ms) | 16.7 / 16.8 | **16.7 / 16.8** | 16.7 / 16.8 | 16.7 / 16.8 | 0.0% |
-| `pan-zoom: jank frames (>33ms)` | 0 | **0** | 0 | 0 | 0 เฟรม (รวม 5 รอบ × 481 เฟรม) |
+| `pan-zoom: p50` (ms) | 16.7 | **16.7** | 16.7 | 16.7 | 0.0% |
+| `pan-zoom: p95` (ms) | 16.8 | **17.1** | 16.9 | 17.2 | **+1.8%** |
+| `pan-zoom: jank frames (>33ms)` | 0 | **0** | 0 | 2 | รวม **2** เฟรม (จาก 2,404 เฟรม) |
 
-**ข้อจำกัดของตัวเลขวัดผล**:
+**ข้อสังเกตและข้อจำกัดของตัวเลขวัดผล**:
+- `world-cold` ลดจำนวน request เหลือ **9** (จากเดิม 10) เนื่องจากแชร์ header `0..16384` จากขั้นตอน probe แรกและใช้เวลาลดลง 22.9%; ส่วน `bangkok-jump` เพิ่มขึ้น 38.8% (+402 ms median) เพราะระบบรอการเขียน `IndexedDB` แบบ transactional commit ใน `CachedSource.getBytes()` ให้เสร็จก่อนส่งคืนไทล์เพื่อให้แคชพร้อมใช้งานออฟไลน์ทันทีเมื่อแผนที่ `idle`
 - รันบนเครื่อง Windows 11 ผ่าน Vite loopback (`localhost`, ไม่มี latency เครือข่ายจริง), headless Chrome `157.0.8103.79`, viewport `1280×720`, WebGL renderer `ANGLE (AMD Radeon Graphics D3D11)` (hardware GPU ไม่ใช่ software renderer)
-- แต่ละรอบเปิด browser context ใหม่ที่ IndexedDB/HTTP cache ว่าง (`world-cold` จึงยังโหลดจาก loopback ไม่ใช่ warm IndexedDB hit) โดยรอบที่ 1 มีค่า warm-up ของ OS/Vite สูงกว่า (`2,008 ms`) ส่วนรอบ 2–5 อยู่ที่ `866–1,071 ms`
+- แต่ละรอบเปิด browser context ใหม่ที่ IndexedDB/HTTP cache ว่าง (`world-cold` จึงยังโหลดจาก loopback ไม่ใช่ warm IndexedDB hit) โดยรอบที่ 1 มีค่า warm-up ของ OS/Vite สูงกว่า (`2,437 ms`) ส่วนรอบ 2–5 อยู่ที่ `1,125–1,362 ms`
+- `pan-zoom` ได้ p50 ที่ `16.7 ms` (~60 FPS) ทั้ง 5 รอบ (p95 อยู่ที่ `16.9–17.2 ms`, median `17.1 ms`) พบเฟรมกระตุกเกิน 33 ms เฉพาะรอบที่ 5 จำนวน 2 เฟรม (median `0`, min `0`, max `2`) จาก 481+481+481+481+480 = 2,404 เฟรมรวม
