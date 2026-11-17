@@ -1,0 +1,167 @@
+{
+  "timestamp": "2026-11-16T14:19:09.999Z",
+  "commit": "a3b68a3",
+  "label": "m2-original",
+  "environment": {
+    "chromeVersion": "157.0.8103.78",
+    "webglRenderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "webglVendor": "Google Inc. (AMD)",
+    "isSoftwareRenderer": false,
+    "headless": true,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "files": {
+      "worldPmtilesPath": "data/world.pmtiles",
+      "worldPmtilesBytes": 45128795,
+      "regionPmtilesPath": "data/region.pmtiles",
+      "regionPmtilesBytes": 47312193
+    }
+  },
+  "runsCount": 5,
+  "runs": [
+    {
+      "run": 1,
+      "worldCold": {
+        "readyMs": 2643,
+        "requests": 10,
+        "bytes": 434517
+      },
+      "bangkokJump": {
+        "idleMs": 1038,
+        "requests": 8,
+        "bytes": 722108
+      },
+      "panZoom": {
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "jankCount": 0,
+        "totalFrames": 481
+      }
+    },
+    {
+      "run": 2,
+      "worldCold": {
+        "readyMs": 1398,
+        "requests": 10,
+        "bytes": 434517
+      },
+      "bangkokJump": {
+        "idleMs": 1007,
+        "requests": 8,
+        "bytes": 722108
+      },
+      "panZoom": {
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "jankCount": 0,
+        "totalFrames": 481
+      }
+    },
+    {
+      "run": 3,
+      "worldCold": {
+        "readyMs": 1566,
+        "requests": 10,
+        "bytes": 434517
+      },
+      "bangkokJump": {
+        "idleMs": 1005,
+        "requests": 8,
+        "bytes": 722108
+      },
+      "panZoom": {
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "jankCount": 0,
+        "totalFrames": 481
+      }
+    },
+    {
+      "run": 4,
+      "worldCold": {
+        "readyMs": 1597,
+        "requests": 10,
+        "bytes": 434517
+      },
+      "bangkokJump": {
+        "idleMs": 1028,
+        "requests": 8,
+        "bytes": 722108
+      },
+      "panZoom": {
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "jankCount": 0,
+        "totalFrames": 481
+      }
+    },
+    {
+      "run": 5,
+      "worldCold": {
+        "readyMs": 1721,
+        "requests": 10,
+        "bytes": 434517
+      },
+      "bangkokJump": {
+        "idleMs": 995,
+        "requests": 8,
+        "bytes": 722108
+      },
+      "panZoom": {
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "jankCount": 0,
+        "totalFrames": 481
+      }
+    }
+  ],
+  "summary": {
+    "worldColdReadyMs": {
+      "median": 1597,
+      "min": 1398,
+      "max": 2643
+    },
+    "worldColdRequests": {
+      "median": 10,
+      "min": 10,
+      "max": 10
+    },
+    "worldColdBytes": {
+      "median": 434517,
+      "min": 434517,
+      "max": 434517
+    },
+    "bangkokJumpIdleMs": {
+      "median": 1007,
+      "min": 995,
+      "max": 1038
+    },
+    "bangkokJumpRequests": {
+      "median": 8,
+      "min": 8,
+      "max": 8
+    },
+    "bangkokJumpBytes": {
+      "median": 722108,
+      "min": 722108,
+      "max": 722108
+    },
+    "panZoomP50Ms": {
+      "median": 16.7,
+      "min": 16.7,
+      "max": 16.7
+    },
+    "panZoomP95Ms": {
+      "median": 16.8,
+      "min": 16.8,
+      "max": 16.8
+    },
+    "panZoomJankCount": {
+      "median": 0,
+      "min": 0,
+      "max": 0
+    }
+  }
+}

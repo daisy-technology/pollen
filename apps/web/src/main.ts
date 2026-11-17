@@ -8,15 +8,17 @@ declare global {
   interface Window {
     __mapReady?: boolean;
     __map?: maplibregl.Map;
+    __mapErrors?: string[];
   }
 }
 
 window.__mapReady = false;
+window.__mapErrors = [];
 
 const protocol = new Protocol();
 maplibregl.addProtocol('pmtiles', protocol.tile);
 
-async function checkPMTilesAvailable(url: string): Promise<{ exists: boolean; valid: boolean }> {
+async function checkPMTilesAvailable(url: string): Promise<{ exists: boolean; valid: boolean; size?: number }> {
   try {
     const res = await fetch(url, {
       headers: { Range: 'bytes=0-126' },
@@ -24,15 +26,28 @@ async function checkPMTilesAvailable(url: string): Promise<{ exists: boolean; va
     if (res.status === 404 || (res.status !== 200 && res.status !== 206)) {
       return { exists: false, valid: false };
     }
+    let size: number | undefined;
+    const contentRange = res.headers.get('content-range');
+    if (contentRange) {
+      const match = contentRange.match(/\/(\d+)$/);
+      if (match) {
+        size = parseInt(match[1], 10);
+      }
+    } else {
+      const cl = res.headers.get('content-length');
+      if (cl) {
+        size = parseInt(cl, 10);
+      }
+    }
     const buf = await res.arrayBuffer();
     if (buf.byteLength < 127) {
-      return { exists: true, valid: false };
+      return { exists: true, valid: false, size };
     }
     const magic = new TextDecoder().decode(new Uint8Array(buf, 0, 7));
     if (magic !== 'PMTiles') {
-      return { exists: true, valid: false };
+      return { exists: true, valid: false, size };
     }
-    return { exists: true, valid: true };
+    return { exists: true, valid: true, size };
   } catch {
     return { exists: false, valid: false };
   }
@@ -43,35 +58,48 @@ async function initMap() {
   const regionNoticeEl = document.getElementById('region-notice');
 
   const worldStatus = await checkPMTilesAvailable('/world.pmtiles');
+  const regionStatus = await checkPMTilesAvailable('/region.pmtiles');
+
+  const worldSizeText = worldStatus.exists && typeof worldStatus.size === 'number'
+    ? `${(worldStatus.size / (1024 * 1024)).toFixed(1)} MB`
+    : 'ไม่มี';
+  const regionSizeText = regionStatus.exists && typeof regionStatus.size === 'number'
+    ? `${(regionStatus.size / (1024 * 1024)).toFixed(1)} MB`
+    : 'ไม่มี';
+  const storageInfoText = `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก ${worldSizeText} · กรุงเทพฯ ${regionSizeText}`;
+
   if (!worldStatus.exists) {
     if (statusMsgEl) {
-      statusMsgEl.textContent = 'ยังไม่มีไฟล์แผนที่ — รัน bash scripts/fetch-world.sh';
+      statusMsgEl.innerHTML = `<div>ยังไม่มีไฟล์แผนที่ — รัน bash scripts/fetch-world.sh</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${storageInfoText}</div>`;
       statusMsgEl.style.display = 'block';
     }
     return;
   }
   if (!worldStatus.valid) {
     if (statusMsgEl) {
-      statusMsgEl.textContent = 'ไฟล์แผนที่ world.pmtiles เสียหาย หรือรูปแบบไม่ถูกต้อง';
+      statusMsgEl.innerHTML = `<div>ไฟล์แผนที่ world.pmtiles เสียหาย หรือรูปแบบไม่ถูกต้อง</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${storageInfoText}</div>`;
       statusMsgEl.style.display = 'block';
     }
     return;
   }
 
-  const regionStatus = await checkPMTilesAvailable('/region.pmtiles');
   let regionAvailable = false;
   if (!regionStatus.exists) {
     if (regionNoticeEl) {
-      regionNoticeEl.textContent = 'ยังไม่มีข้อมูลละเอียด';
+      regionNoticeEl.innerHTML = `<div>ยังไม่มีข้อมูลละเอียด</div><div style="margin-top: 4px;">${storageInfoText}</div>`;
       regionNoticeEl.style.display = 'block';
     }
   } else if (!regionStatus.valid) {
     if (regionNoticeEl) {
-      regionNoticeEl.textContent = 'ไฟล์ข้อมูลละเอียด region.pmtiles เสียหาย';
+      regionNoticeEl.innerHTML = `<div>ไฟล์ข้อมูลละเอียด region.pmtiles เสียหาย</div><div style="margin-top: 4px;">${storageInfoText}</div>`;
       regionNoticeEl.style.display = 'block';
     }
   } else {
     regionAvailable = true;
+    if (regionNoticeEl) {
+      regionNoticeEl.textContent = storageInfoText;
+      regionNoticeEl.style.display = 'block';
+    }
   }
 
   const flavor = namedFlavor('light');
@@ -108,7 +136,7 @@ async function initMap() {
       .map((l) => ({
         ...l,
         id: `region_${l.id}`,
-        minzoom: 7,
+        minzoom: Math.max(l.minzoom ?? 0, 7),
       }));
 
     allLayers = allLayers.concat(regionStyleLayers);
@@ -125,6 +153,8 @@ async function initMap() {
   const initialCenter: [number, number] = [0, 0];
   const initialZoom = 1;
 
+  const isCompare = new URLSearchParams(window.location.search).has('compare');
+
   const map = new maplibregl.Map({
     container: 'map',
     style,
@@ -133,12 +163,19 @@ async function initMap() {
     minZoom: 0,
     maxZoom: 18,
     attributionControl: false,
+    ...(isCompare ? { fadeDuration: 0 } : {}),
   });
 
   window.__map = map;
 
   map.on('error', (e) => {
     console.error('Map error:', e);
+    const errObj = (e as any).error || e;
+    const msg = errObj?.message || (e as any)?.message || String(e);
+    if (!window.__mapErrors) {
+      window.__mapErrors = [];
+    }
+    window.__mapErrors.push(msg);
     const sourceId = (e as any).sourceId;
     if (sourceId === 'world' || (!sourceId && !window.__mapReady)) {
       if (statusMsgEl) {

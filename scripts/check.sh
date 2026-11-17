@@ -8,7 +8,7 @@ WEB_DIR="${ROOT_DIR}/apps/web"
 cmd="${1:-}"
 
 if [ -z "${cmd}" ]; then
-  echo "วิธีใช้: bash scripts/check.sh [setup|dev|build|test|web|bench|all]"
+  echo "วิธีใช้: bash scripts/check.sh [setup|dev|build|test|web|bench|slim|compare|all]"
   exit 1
 fi
 
@@ -79,6 +79,16 @@ run_bench() {
   (cd "${ROOT_DIR}" && node tools/perf/run.mjs)
 }
 
+run_slim() {
+  echo "กำลังรันการทดลองลดขนาด (slim experiments)..."
+  (cd "${ROOT_DIR}" && bash scripts/slim-experiments.sh)
+}
+
+run_compare() {
+  echo "กำลังรันตัวเปรียบเทียบภาพ (compare)..."
+  (cd "${ROOT_DIR}" && node tools/perf/compare.mjs)
+}
+
 case "${cmd}" in
   setup)
     run_setup
@@ -98,12 +108,18 @@ case "${cmd}" in
   bench)
     run_bench
     ;;
+  slim)
+    run_slim
+    ;;
+  compare)
+    run_compare
+    ;;
   all)
     run_build
     run_test
     ;;
   *)
-    echo "คำสั่งย่อยไม่ถูกต้อง: ${cmd} (เลือกได้: setup, dev, build, test, web, bench, all)" >&2
+    echo "คำสั่งย่อยไม่ถูกต้อง: ${cmd} (เลือกได้: setup, dev, build, test, web, bench, slim, compare, all)" >&2
     exit 1
     ;;
 esac
