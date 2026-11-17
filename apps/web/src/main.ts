@@ -29,9 +29,45 @@ window.__tileCache = tileCache;
 
 async function checkPMTilesAvailable(url: string, cache?: TileCache): Promise<{ exists: boolean; valid: boolean; size?: number }> {
   const fullUrl = url.startsWith('http') ? url : `${window.location.origin}${url}`;
+
+  const isValidPMTiles = (buf: ArrayBuffer): boolean => {
+    if (buf.byteLength < 127) return false;
+    const magic = new TextDecoder().decode(new Uint8Array(buf, 0, 7));
+    return magic === 'PMTiles';
+  };
+
+  const checkFromCache = async (): Promise<{ exists: boolean; valid: boolean }> => {
+    if (!cache) return { exists: false, valid: false };
+    // 1. ตรวจสอบจาก PMTiles initial header (0-16384)
+    const cached16k = await cache.get(fullUrl, 0, 16384);
+    if (cached16k && isValidPMTiles(cached16k.data)) {
+      return { exists: true, valid: true };
+    }
+    // 2. ตรวจสอบจาก probe header (0-127)
+    const cached127 = await cache.get(fullUrl, 0, 127);
+    if (cached127 && isValidPMTiles(cached127.data)) {
+      return { exists: true, valid: true };
+    }
+    // 3. ตรวจสอบช่วงไบต์ใด ๆ ที่เริ่มต้นที่ offset 0 ในแคช
+    try {
+      const storage = await cache._getStorage();
+      const allMeta = await storage.getAllMetadata();
+      const prefix = `${fullUrl}#offset=0&`;
+      const zeroEntry = allMeta.find((m: any) => m.key && m.key.startsWith(prefix) && (m.size || 0) >= 127);
+      if (zeroEntry) {
+        const item = await storage.get(zeroEntry.key);
+        if (item && isValidPMTiles(item.data)) {
+          return { exists: true, valid: true };
+        }
+      }
+    } catch {}
+    return { exists: false, valid: false };
+  };
+
   try {
+    // ขอช่วงไบต์ 0-16383 (16KB) เพื่อให้ครอบคลุม PMTiles header ทั้งหมดและนำไปใช้ซ้ำกับ getHeader()
     const res = await fetch(fullUrl, {
-      headers: { Range: 'bytes=0-126' },
+      headers: { Range: 'bytes=0-16383' },
     });
     if (res.status === 200 || res.status === 206) {
       let size: number | undefined;
@@ -48,46 +84,21 @@ async function checkPMTilesAvailable(url: string, cache?: TileCache): Promise<{ 
         }
       }
       const buf = await res.arrayBuffer();
-      if (buf.byteLength >= 127) {
-        const magic = new TextDecoder().decode(new Uint8Array(buf, 0, 7));
-        if (magic === 'PMTiles') {
-          if (cache) {
-            cache.put(fullUrl, 0, 127, buf, {
-              etag: res.headers.get('ETag') || undefined,
-            }).catch(() => {});
-          }
-          return { exists: true, valid: true, size };
+      if (isValidPMTiles(buf)) {
+        if (cache) {
+          const etag = res.headers.get('ETag') || undefined;
+          cache.put(fullUrl, 0, buf.byteLength, buf, { etag }).catch(() => {});
         }
-        return { exists: true, valid: false, size };
+        return { exists: true, valid: true, size };
       }
       return { exists: true, valid: false, size };
     }
   } catch {
     // เครือข่ายล้มเหลว (เช่น โหมดออฟไลน์) -> ตรวจสอบว่ามีข้อมูลในแคชหรือไม่
-    if (cache) {
-      const cached = await cache.get(fullUrl, 0, 127);
-      if (cached && cached.data.byteLength >= 127) {
-        const magic = new TextDecoder().decode(new Uint8Array(cached.data, 0, 7));
-        if (magic === 'PMTiles') {
-          return { exists: true, valid: true };
-        }
-        return { exists: true, valid: false };
-      }
-    }
-    return { exists: false, valid: false };
+    return await checkFromCache();
   }
 
-  if (cache) {
-    const cached = await cache.get(fullUrl, 0, 127);
-    if (cached && cached.data.byteLength >= 127) {
-      const magic = new TextDecoder().decode(new Uint8Array(cached.data, 0, 7));
-      if (magic === 'PMTiles') {
-        return { exists: true, valid: true };
-      }
-    }
-  }
-
-  return { exists: false, valid: false };
+  return await checkFromCache();
 }
 
 async function initMap() {

@@ -103,7 +103,18 @@ export class IndexedDBStorageAdapter {
         return;
       }
       try {
-        const req = indexedDB.open(this.dbName, 2);
+        const req = indexedDB.open(this.dbName, 3);
+        let blockedTimeout = null;
+
+        req.onblocked = () => {
+          // หากมี connection อื่นค้างอยู่ ให้ตั้ง timeout ป้องกันการค้างที่ startup
+          if (!blockedTimeout) {
+            blockedTimeout = setTimeout(() => {
+              reject(new Error('IndexedDB upgrade blocked by another connection'));
+            }, 3000);
+          }
+        };
+
         req.onupgradeneeded = (e) => {
           const db = req.result;
           if (!db.objectStoreNames.contains('meta')) {
@@ -113,39 +124,70 @@ export class IndexedDBStorageAdapter {
           if (!db.objectStoreNames.contains('data')) {
             db.createObjectStore('data', { keyPath: 'key' });
           }
+          if (!db.objectStoreNames.contains('summary')) {
+            db.createObjectStore('summary', { keyPath: 'id' });
+          }
           // ล้าง store เก่าถ้ามีเวอร์ชัน 1
           if (db.objectStoreNames.contains('tiles')) {
             db.deleteObjectStore('tiles');
           }
         };
+
         req.onsuccess = async () => {
+          if (blockedTimeout) clearTimeout(blockedTimeout);
           const db = req.result;
-          // คำนวณ totalBytes เริ่มต้นจาก meta store ครั้งเดียวตอนเปิด DB
+
+          // ปิด connection เมื่อมี instance/tab อื่นเริ่ม upgrade เพื่อไม่ให้บล็อก
+          db.onversionchange = () => {
+            try {
+              db.close();
+            } catch {}
+            this._dbPromise = null;
+          };
+
+          // ซิงค์ totalBytes จาก summary store หรือคำนวณจาก meta store
           try {
             await new Promise((res, rej) => {
-              const tx = db.transaction('meta', 'readonly');
-              const store = tx.objectStore('meta');
-              let sum = 0;
-              const cursorReq = store.openCursor();
-              cursorReq.onsuccess = (ev) => {
-                const cursor = ev.target.result;
-                if (cursor) {
-                  sum += cursor.value.size || 0;
-                  cursor.continue();
-                } else {
-                  this._totalBytes = sum;
+              const tx = db.transaction(['meta', 'summary'], 'readwrite');
+              const summaryStore = tx.objectStore('summary');
+              const metaStore = tx.objectStore('meta');
+
+              const summaryReq = summaryStore.get('totalBytes');
+              summaryReq.onsuccess = () => {
+                if (summaryReq.result && typeof summaryReq.result.value === 'number') {
+                  this._totalBytes = summaryReq.result.value;
                   this._initialized = true;
                   res();
+                } else {
+                  let sum = 0;
+                  const cursorReq = metaStore.openCursor();
+                  cursorReq.onsuccess = (ev) => {
+                    const cursor = ev.target.result;
+                    if (cursor) {
+                      sum += cursor.value.size || 0;
+                      cursor.continue();
+                    } else {
+                      summaryStore.put({ id: 'totalBytes', value: sum });
+                      this._totalBytes = sum;
+                      this._initialized = true;
+                      res();
+                    }
+                  };
+                  cursorReq.onerror = () => rej(cursorReq.error);
                 }
               };
-              cursorReq.onerror = () => rej(cursorReq.error);
+              summaryReq.onerror = () => rej(summaryReq.error);
             });
           } catch {
             this._totalBytes = 0;
           }
           resolve(db);
         };
-        req.onerror = () => reject(req.error || new Error('ไม่สามารถเปิด IndexedDB ได้'));
+
+        req.onerror = () => {
+          if (blockedTimeout) clearTimeout(blockedTimeout);
+          reject(req.error || new Error('ไม่สามารถเปิด IndexedDB ได้'));
+        };
       } catch (err) {
         reject(err);
       }
@@ -197,15 +239,30 @@ export class IndexedDBStorageAdapter {
     const size = data.byteLength || 0;
 
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(['meta', 'data'], 'readwrite');
+      const tx = db.transaction(['meta', 'data', 'summary'], 'readwrite');
       const metaStore = tx.objectStore('meta');
       const dataStore = tx.objectStore('data');
+      const summaryStore = tx.objectStore('summary');
 
-      let oldSize = 0;
+      const summaryReq = summaryStore.get('totalBytes');
       const oldReq = metaStore.get(key);
-      oldReq.onsuccess = () => {
-        if (oldReq.result) oldSize = oldReq.result.size || 0;
+
+      let readsDone = 0;
+      const onReadDone = () => {
+        readsDone++;
+        if (readsDone === 2) {
+          const oldSize = oldReq.result ? (oldReq.result.size || 0) : 0;
+          const currentTotal = summaryReq.result ? (summaryReq.result.value || 0) : 0;
+          const newTotal = Math.max(0, currentTotal - oldSize + size);
+          summaryStore.put({ id: 'totalBytes', value: newTotal });
+          this._totalBytes = newTotal;
+        }
       };
+
+      summaryReq.onsuccess = onReadDone;
+      summaryReq.onerror = () => reject(summaryReq.error);
+      oldReq.onsuccess = onReadDone;
+      oldReq.onerror = () => reject(oldReq.error);
 
       metaStore.put({
         key,
@@ -220,10 +277,7 @@ export class IndexedDBStorageAdapter {
         data,
       });
 
-      tx.oncomplete = () => {
-        this._totalBytes += (size - oldSize);
-        resolve();
-      };
+      tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
     });
@@ -232,23 +286,35 @@ export class IndexedDBStorageAdapter {
   async delete(key) {
     const db = await this._getDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(['meta', 'data'], 'readwrite');
+      const tx = db.transaction(['meta', 'data', 'summary'], 'readwrite');
       const metaStore = tx.objectStore('meta');
       const dataStore = tx.objectStore('data');
+      const summaryStore = tx.objectStore('summary');
 
-      let deletedSize = 0;
-      const metaReq = metaStore.get(key);
-      metaReq.onsuccess = () => {
-        if (metaReq.result) deletedSize = metaReq.result.size || 0;
+      const summaryReq = summaryStore.get('totalBytes');
+      const oldReq = metaStore.get(key);
+
+      let readsDone = 0;
+      const onReadDone = () => {
+        readsDone++;
+        if (readsDone === 2) {
+          const oldSize = oldReq.result ? (oldReq.result.size || 0) : 0;
+          const currentTotal = summaryReq.result ? (summaryReq.result.value || 0) : 0;
+          const newTotal = Math.max(0, currentTotal - oldSize);
+          summaryStore.put({ id: 'totalBytes', value: newTotal });
+          this._totalBytes = newTotal;
+        }
       };
+
+      summaryReq.onsuccess = onReadDone;
+      summaryReq.onerror = () => reject(summaryReq.error);
+      oldReq.onsuccess = onReadDone;
+      oldReq.onerror = () => reject(oldReq.error);
 
       metaStore.delete(key);
       dataStore.delete(key);
 
-      tx.oncomplete = () => {
-        this._totalBytes = Math.max(0, this._totalBytes - deletedSize);
-        resolve();
-      };
+      tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
     });
@@ -257,9 +323,10 @@ export class IndexedDBStorageAdapter {
   async clear() {
     const db = await this._getDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(['meta', 'data'], 'readwrite');
+      const tx = db.transaction(['meta', 'data', 'summary'], 'readwrite');
       tx.objectStore('meta').clear();
       tx.objectStore('data').clear();
+      tx.objectStore('summary').put({ id: 'totalBytes', value: 0 });
       tx.oncomplete = () => {
         this._totalBytes = 0;
         resolve();
@@ -300,8 +367,21 @@ export class IndexedDBStorageAdapter {
   }
 
   async getTotalBytes() {
-    await this._getDB();
-    return this._totalBytes;
+    const db = await this._getDB();
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction('summary', 'readonly');
+        const req = tx.objectStore('summary').get('totalBytes');
+        req.onsuccess = () => {
+          const val = req.result && typeof req.result.value === 'number' ? req.result.value : this._totalBytes;
+          this._totalBytes = val;
+          resolve(val);
+        };
+        req.onerror = () => resolve(this._totalBytes);
+      } catch {
+        resolve(this._totalBytes);
+      }
+    });
   }
 }
 

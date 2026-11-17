@@ -74,6 +74,7 @@ export class TileCache {
   misses: number;
   evictions: number;
   constructor(options?: TileCacheOptions);
+  _getStorage(): Promise<StorageAdapter>;
   get(url: string, offset: number, length: number): Promise<RangeResponse | null>;
   put(url: string, offset: number, length: number, data: ArrayBuffer, metadata?: RangeMetadata): Promise<void>;
   invalidateUrl(url: string): Promise<void>;

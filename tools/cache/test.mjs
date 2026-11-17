@@ -218,7 +218,24 @@ async function runTests() {
     console.log('   ผ่าน: ล้างแคชและรีเซ็ตสถิติเรียบร้อย');
   }
 
-  console.log('--- ผ่านการทดสอบ pollen-cache ทั้งหมด 7/7 ข้อเรียบร้อย ---');
+  // 8. ทดสอบความสอดคล้องของเพดานขนาดเมื่อมีหลาย cache instance ใช้งานที่เก็บข้อมูลร่วมกัน
+  {
+    console.log('8. ทดสอบหลาย cache instance ใช้งานที่เก็บข้อมูลร่วมกัน...');
+    const sharedStorage = new MemoryStorageAdapter();
+    const cache1 = new TileCache({ maxBytes: 30, storage: sharedStorage });
+    const cache2 = new TileCache({ maxBytes: 30, storage: sharedStorage });
+
+    await cache1.put('http://localhost/shared.pmtiles', 0, 20, new Uint8Array(20).buffer);
+    assert.strictEqual(await sharedStorage.getTotalBytes(), 20, 'ขนาดรวมเริ่มต้น 20 ไบต์');
+
+    // Instance ที่สองบันทึก 15 ไบต์ -> ขนาดรวมต้องไม่เกินเพดาน 30 ไบต์ (ต้อง evict ข้อมูลของ instance แรก)
+    await cache2.put('http://localhost/shared.pmtiles', 20, 15, new Uint8Array(15).buffer);
+    const totalBytesAfter = await sharedStorage.getTotalBytes();
+    assert.strictEqual(totalBytesAfter <= 30, true, `ขนาดรวม (${totalBytesAfter} B) ต้องไม่เกิน 30 B`);
+    console.log('   ผ่าน: หลาย instance เคารพเพดานขนาดร่วมกันอย่างถูกต้อง');
+  }
+
+  console.log('--- ผ่านการทดสอบ pollen-cache ทั้งหมด 8/8 ข้อเรียบร้อย ---');
 }
 
 runTests().catch((err) => {
