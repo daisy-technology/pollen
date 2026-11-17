@@ -152,12 +152,13 @@ export class IndexedDBStorageAdapter {
               const summaryStore = tx.objectStore('summary');
               const metaStore = tx.objectStore('meta');
 
+              let foundTotal = null;
+              let calculatedSum = null;
+
               const summaryReq = summaryStore.get('totalBytes');
               summaryReq.onsuccess = () => {
                 if (summaryReq.result && typeof summaryReq.result.value === 'number') {
-                  this._totalBytes = summaryReq.result.value;
-                  this._initialized = true;
-                  res();
+                  foundTotal = summaryReq.result.value;
                 } else {
                   let sum = 0;
                   const cursorReq = metaStore.openCursor();
@@ -167,19 +168,35 @@ export class IndexedDBStorageAdapter {
                       sum += cursor.value.size || 0;
                       cursor.continue();
                     } else {
+                      calculatedSum = sum;
                       summaryStore.put({ id: 'totalBytes', value: sum });
-                      this._totalBytes = sum;
-                      this._initialized = true;
-                      res();
                     }
                   };
                   cursorReq.onerror = () => rej(cursorReq.error);
                 }
               };
               summaryReq.onerror = () => rej(summaryReq.error);
+
+              tx.oncomplete = () => {
+                if (typeof foundTotal === 'number') {
+                  this._totalBytes = foundTotal;
+                } else if (typeof calculatedSum === 'number') {
+                  this._totalBytes = calculatedSum;
+                }
+                this._initialized = true;
+                res();
+              };
+              tx.onerror = () => rej(tx.error);
+              tx.onabort = () => rej(tx.error || new Error('Summary transaction aborted'));
             });
-          } catch {
-            this._totalBytes = 0;
+          } catch (err) {
+            // หากการคำนวณหรือบันทึก summary ล้มเหลว ปิด db และ reject เพื่อให้ fallback สลับใช้ memory adapter
+            try {
+              db.close();
+            } catch {}
+            this._dbPromise = null;
+            reject(err);
+            return;
           }
           resolve(db);
         };
@@ -247,15 +264,15 @@ export class IndexedDBStorageAdapter {
       const summaryReq = summaryStore.get('totalBytes');
       const oldReq = metaStore.get(key);
 
+      let newTotal = null;
       let readsDone = 0;
       const onReadDone = () => {
         readsDone++;
         if (readsDone === 2) {
           const oldSize = oldReq.result ? (oldReq.result.size || 0) : 0;
           const currentTotal = summaryReq.result ? (summaryReq.result.value || 0) : 0;
-          const newTotal = Math.max(0, currentTotal - oldSize + size);
+          newTotal = Math.max(0, currentTotal - oldSize + size);
           summaryStore.put({ id: 'totalBytes', value: newTotal });
-          this._totalBytes = newTotal;
         }
       };
 
@@ -277,7 +294,12 @@ export class IndexedDBStorageAdapter {
         data,
       });
 
-      tx.oncomplete = () => resolve();
+      tx.oncomplete = () => {
+        if (typeof newTotal === 'number') {
+          this._totalBytes = newTotal;
+        }
+        resolve();
+      };
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
     });
@@ -294,15 +316,15 @@ export class IndexedDBStorageAdapter {
       const summaryReq = summaryStore.get('totalBytes');
       const oldReq = metaStore.get(key);
 
+      let newTotal = null;
       let readsDone = 0;
       const onReadDone = () => {
         readsDone++;
         if (readsDone === 2) {
           const oldSize = oldReq.result ? (oldReq.result.size || 0) : 0;
           const currentTotal = summaryReq.result ? (summaryReq.result.value || 0) : 0;
-          const newTotal = Math.max(0, currentTotal - oldSize);
+          newTotal = Math.max(0, currentTotal - oldSize);
           summaryStore.put({ id: 'totalBytes', value: newTotal });
-          this._totalBytes = newTotal;
         }
       };
 
@@ -314,7 +336,12 @@ export class IndexedDBStorageAdapter {
       metaStore.delete(key);
       dataStore.delete(key);
 
-      tx.oncomplete = () => resolve();
+      tx.oncomplete = () => {
+        if (typeof newTotal === 'number') {
+          this._totalBytes = newTotal;
+        }
+        resolve();
+      };
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
     });
