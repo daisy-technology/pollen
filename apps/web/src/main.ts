@@ -1,14 +1,17 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import * as maplibregl from 'maplibre-gl';
-import { Protocol } from 'pmtiles';
+import { Protocol, PMTiles } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
+import { TileCache, CachedSource } from 'pollen-cache';
 
 declare global {
   interface Window {
     __mapReady?: boolean;
     __map?: maplibregl.Map;
     __mapErrors?: string[];
+    __tileCache?: TileCache;
+    __clearCache?: () => Promise<void>;
   }
 }
 
@@ -18,89 +21,175 @@ window.__mapErrors = [];
 const protocol = new Protocol();
 maplibregl.addProtocol('pmtiles', protocol.tile);
 
-async function checkPMTilesAvailable(url: string): Promise<{ exists: boolean; valid: boolean; size?: number }> {
-  try {
-    const res = await fetch(url, {
-      headers: { Range: 'bytes=0-126' },
-    });
-    if (res.status === 404 || (res.status !== 200 && res.status !== 206)) {
-      return { exists: false, valid: false };
-    }
-    let size: number | undefined;
-    const contentRange = res.headers.get('content-range');
-    if (contentRange) {
-      const match = contentRange.match(/\/(\d+)$/);
-      if (match) {
-        size = parseInt(match[1], 10);
-      }
-    } else {
-      const cl = res.headers.get('content-length');
-      if (cl) {
-        size = parseInt(cl, 10);
-      }
-    }
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 127) {
-      return { exists: true, valid: false, size };
-    }
+// ระบบแคชข้อมูลไทล์และช่วงไบต์ พร้อมเพดาน 100 MB
+const tileCache = new TileCache({
+  maxBytes: 100 * 1024 * 1024,
+});
+window.__tileCache = tileCache;
+
+async function checkPMTilesAvailable(url: string, cache?: TileCache): Promise<{ exists: boolean; valid: boolean; size?: number }> {
+  const fullUrl = url.startsWith('http') ? url : `${window.location.origin}${url}`;
+
+  const isValidPMTiles = (buf: ArrayBuffer): boolean => {
+    if (buf.byteLength < 127) return false;
     const magic = new TextDecoder().decode(new Uint8Array(buf, 0, 7));
-    if (magic !== 'PMTiles') {
+    return magic === 'PMTiles';
+  };
+
+  const checkFromCache = async (): Promise<{ exists: boolean; valid: boolean }> => {
+    if (!cache) return { exists: false, valid: false };
+    // 1. ตรวจสอบจาก PMTiles initial header (0-16384)
+    const cached16k = await cache.get(fullUrl, 0, 16384);
+    if (cached16k && isValidPMTiles(cached16k.data)) {
+      return { exists: true, valid: true };
+    }
+    // 2. ตรวจสอบจาก probe header (0-127)
+    const cached127 = await cache.get(fullUrl, 0, 127);
+    if (cached127 && isValidPMTiles(cached127.data)) {
+      return { exists: true, valid: true };
+    }
+    // 3. ตรวจสอบช่วงไบต์ใด ๆ ที่เริ่มต้นที่ offset 0 ในแคช
+    try {
+      const storage = await cache._getStorage();
+      const allMeta = await storage.getAllMetadata();
+      const prefix = `${fullUrl}#offset=0&`;
+      const zeroEntry = allMeta.find((m: any) => m.key && m.key.startsWith(prefix) && (m.size || 0) >= 127);
+      if (zeroEntry) {
+        const item = await storage.get(zeroEntry.key);
+        if (item && isValidPMTiles(item.data)) {
+          return { exists: true, valid: true };
+        }
+      }
+    } catch {}
+    return { exists: false, valid: false };
+  };
+
+  try {
+    // ขอช่วงไบต์ 0-16383 (16KB) เพื่อให้ครอบคลุม PMTiles header ทั้งหมดและนำไปใช้ซ้ำกับ getHeader()
+    const res = await fetch(fullUrl, {
+      headers: { Range: 'bytes=0-16383' },
+    });
+    if (res.status === 200 || res.status === 206) {
+      let size: number | undefined;
+      const contentRange = res.headers.get('content-range');
+      if (contentRange) {
+        const match = contentRange.match(/\/(\d+)$/);
+        if (match) {
+          size = parseInt(match[1], 10);
+        }
+      } else {
+        const cl = res.headers.get('content-length');
+        if (cl) {
+          size = parseInt(cl, 10);
+        }
+      }
+      const buf = await res.arrayBuffer();
+      if (isValidPMTiles(buf)) {
+        if (cache) {
+          const etag = res.headers.get('ETag') || undefined;
+          cache.put(fullUrl, 0, buf.byteLength, buf, { etag }).catch(() => {});
+        }
+        return { exists: true, valid: true, size };
+      }
       return { exists: true, valid: false, size };
     }
-    return { exists: true, valid: true, size };
   } catch {
-    return { exists: false, valid: false };
+    // เครือข่ายล้มเหลว (เช่น โหมดออฟไลน์) -> ตรวจสอบว่ามีข้อมูลในแคชหรือไม่
+    return await checkFromCache();
   }
+
+  return await checkFromCache();
 }
 
 async function initMap() {
   const statusMsgEl = document.getElementById('status-message');
   const regionNoticeEl = document.getElementById('region-notice');
 
-  const worldStatus = await checkPMTilesAvailable('/world.pmtiles');
-  const regionStatus = await checkPMTilesAvailable('/region.pmtiles');
+  let regionAvailable = false;
+  let regionStatus: { exists: boolean; valid: boolean; size?: number } = { exists: false, valid: false };
+  let worldStatus: { exists: boolean; valid: boolean; size?: number } = { exists: false, valid: false };
+
+  // ลงทะเบียน CachedSource ให้กับ protocol ตั้งแต่เริ่มต้น เพื่อให้พร้อมตอบสนองแม้จะออฟไลน์
+  const worldUrl = `${window.location.origin}/world.pmtiles`;
+  const worldSource = new CachedSource(worldUrl, tileCache);
+  const worldPMTiles = new PMTiles(worldSource);
+  protocol.add(worldPMTiles);
+
+  const regionUrl = `${window.location.origin}/region.pmtiles`;
+  const regionSource = new CachedSource(regionUrl, tileCache);
+  const regionPMTiles = new PMTiles(regionSource);
+  protocol.add(regionPMTiles);
+
+  worldStatus = await checkPMTilesAvailable('/world.pmtiles', tileCache);
+  regionStatus = await checkPMTilesAvailable('/region.pmtiles', tileCache);
 
   const worldSizeText = worldStatus.exists && typeof worldStatus.size === 'number'
     ? `${(worldStatus.size / (1024 * 1024)).toFixed(1)} MB`
-    : 'ไม่มี';
+    : (worldStatus.exists ? 'มีในแคช' : 'ไม่มี');
   const regionSizeText = regionStatus.exists && typeof regionStatus.size === 'number'
     ? `${(regionStatus.size / (1024 * 1024)).toFixed(1)} MB`
-    : 'ไม่มี';
-  const storageInfoText = `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก ${worldSizeText} · กรุงเทพฯ ${regionSizeText}`;
+    : (regionStatus.exists ? 'มีในแคช' : 'ไม่มี');
+
+  async function getStorageInfoText(): Promise<string> {
+    const stats = await tileCache.getStats();
+    const cacheMb = (stats.totalBytes / (1024 * 1024)).toFixed(1);
+    return `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก ${worldSizeText} · กรุงเทพฯ ${regionSizeText} · แคช ${cacheMb} MB`;
+  }
+
+  async function updateStorageNotice() {
+    const infoText = await getStorageInfoText();
+    if (regionNoticeEl) {
+      if (regionAvailable) {
+        regionNoticeEl.textContent = infoText;
+      } else if (!regionStatus.exists) {
+        regionNoticeEl.innerHTML = `<div>ยังไม่มีข้อมูลละเอียด</div><div style="margin-top: 4px;">${infoText}</div>`;
+      } else if (!regionStatus.valid) {
+        regionNoticeEl.innerHTML = `<div>ไฟล์ข้อมูลละเอียด region.pmtiles เสียหาย</div><div style="margin-top: 4px;">${infoText}</div>`;
+      } else {
+        regionNoticeEl.textContent = infoText;
+      }
+      regionNoticeEl.style.display = 'block';
+    }
+  }
+
+  window.__clearCache = async () => {
+    await tileCache.clear();
+    await updateStorageNotice();
+  };
+
+  const clearCacheBtn = document.getElementById('clear-cache-btn');
+  if (clearCacheBtn) {
+    clearCacheBtn.addEventListener('click', async () => {
+      await window.__clearCache?.();
+      clearCacheBtn.textContent = 'ล้างแล้ว';
+      setTimeout(() => {
+        clearCacheBtn.textContent = 'ล้างแคช';
+      }, 1500);
+    });
+  }
+
+  const initialStorageInfo = await getStorageInfoText();
 
   if (!worldStatus.exists) {
     if (statusMsgEl) {
-      statusMsgEl.innerHTML = `<div>ยังไม่มีไฟล์แผนที่ — รัน bash scripts/fetch-world.sh</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${storageInfoText}</div>`;
+      statusMsgEl.innerHTML = `<div>ยังไม่มีไฟล์แผนที่ — รัน bash scripts/fetch-world.sh</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${initialStorageInfo}</div>`;
       statusMsgEl.style.display = 'block';
     }
     return;
   }
   if (!worldStatus.valid) {
     if (statusMsgEl) {
-      statusMsgEl.innerHTML = `<div>ไฟล์แผนที่ world.pmtiles เสียหาย หรือรูปแบบไม่ถูกต้อง</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${storageInfoText}</div>`;
+      statusMsgEl.innerHTML = `<div>ไฟล์แผนที่ world.pmtiles เสียหาย หรือรูปแบบไม่ถูกต้อง</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${initialStorageInfo}</div>`;
       statusMsgEl.style.display = 'block';
     }
     return;
   }
 
-  let regionAvailable = false;
-  if (!regionStatus.exists) {
-    if (regionNoticeEl) {
-      regionNoticeEl.innerHTML = `<div>ยังไม่มีข้อมูลละเอียด</div><div style="margin-top: 4px;">${storageInfoText}</div>`;
-      regionNoticeEl.style.display = 'block';
-    }
-  } else if (!regionStatus.valid) {
-    if (regionNoticeEl) {
-      regionNoticeEl.innerHTML = `<div>ไฟล์ข้อมูลละเอียด region.pmtiles เสียหาย</div><div style="margin-top: 4px;">${storageInfoText}</div>`;
-      regionNoticeEl.style.display = 'block';
-    }
-  } else {
+  if (regionStatus.exists && regionStatus.valid) {
     regionAvailable = true;
-    if (regionNoticeEl) {
-      regionNoticeEl.textContent = storageInfoText;
-      regionNoticeEl.style.display = 'block';
-    }
   }
+
+  await updateStorageNotice();
 
   const flavor = namedFlavor('light');
 
@@ -190,8 +279,9 @@ async function initMap() {
     }
   });
 
-  map.once('idle', () => {
+  map.on('idle', () => {
     window.__mapReady = true;
+    updateStorageNotice().catch(() => {});
   });
 
   const overviewBtn = document.getElementById('overview-btn');
