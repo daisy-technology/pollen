@@ -5,6 +5,16 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const repoRoot = path.resolve(__dirname, '../..');
+
+function resolveMapPath(envVar: string, defaultRelPath: string): string {
+  const envVal = process.env[envVar];
+  if (envVal && envVal.trim()) {
+    const val = envVal.trim();
+    return path.isAbsolute(val) ? val : path.resolve(repoRoot, val);
+  }
+  return path.resolve(repoRoot, defaultRelPath);
+}
 
 function getContentType(filePath: string): string {
   if (filePath.endsWith('.pmtiles')) return 'application/vnd.pmtiles';
@@ -46,6 +56,10 @@ function serveStaticFile(filePath: string, req: any, res: any) {
       'Content-Type': contentType,
       'Cache-Control': 'public, max-age=3600',
     });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
     fs.createReadStream(filePath, { start, end }).pipe(res);
   } else {
     res.writeHead(200, {
@@ -54,6 +68,10 @@ function serveStaticFile(filePath: string, req: any, res: any) {
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'public, max-age=3600',
     });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
     fs.createReadStream(filePath).pipe(res);
   }
 }
@@ -81,10 +99,10 @@ export default defineConfig({
           }
 
           if (pathname === '/world.pmtiles') {
-            const filePath = path.resolve(__dirname, '../../data/world.pmtiles');
+            const filePath = resolveMapPath('POLLEN_WORLD_FILE', 'data/world.pmtiles');
             serveStaticFile(filePath, req, res);
           } else if (pathname === '/region.pmtiles') {
-            const filePath = path.resolve(__dirname, '../../data/region.pmtiles');
+            const filePath = resolveMapPath('POLLEN_REGION_FILE', 'data/region.pmtiles');
             serveStaticFile(filePath, req, res);
           } else if (pathname.startsWith('/assets/')) {
             const assetsBaseDir = path.resolve(__dirname, '../../data/assets');

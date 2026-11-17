@@ -69,6 +69,14 @@ html, body {
   border-radius: 4px;
   font-size: 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  .region-notice {
+    top: 54px;
+    right: 12px;
+  }
 }
 
 .map-attribution {

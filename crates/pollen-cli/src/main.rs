@@ -8,6 +8,8 @@ use std::sync::Arc;
 use futures_util::TryStreamExt;
 use pmtiles::{AsyncPmTilesReader, Compression, DirEntry, FileBackend, MAX_ZOOM, PYRAMID_SIZE_BY_ZOOM};
 
+mod slim;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 struct ZoomStats {
     addressed: u128,
@@ -336,9 +338,12 @@ impl Layers {
 async fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let command = args.next();
+    if command.as_deref() == Some("slim") {
+        return slim::run(args.collect()).await;
+    }
     let filename = args.next();
     if !matches!(command.as_deref(), Some("stats" | "layers")) || filename.is_none() || args.next().is_some() {
-        return Err("วิธีใช้: pollen-cli stats|layers <ไฟล์.pmtiles>".into());
+        return Err("วิธีใช้: pollen-cli stats|layers <ไฟล์.pmtiles> หรือ slim <เข้า.pmtiles> <ออก.pmtiles> [ตัวเลือก]".into());
     }
     let filename = filename.ok_or("ไม่ได้ระบุไฟล์ PMTiles")?;
     let path = Path::new(&filename);

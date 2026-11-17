@@ -100,6 +100,16 @@ try {
     throw new Error('ข้อ 1 ผิดพลาด: window.__mapReady ไม่เป็น true ภายใน 60 วินาที');
   }
 
+  const storageInfoText = await page.evaluate(() => {
+    const el = document.getElementById('region-notice') || document.getElementById('status-message');
+    return el ? el.textContent : '';
+  });
+  const mbRegex = /ข้อมูลแผนที่ในเครื่อง:.*?\d+(\.\d+)?\s*MB/;
+  if (!mbRegex.test(storageInfoText || '')) {
+    throw new Error(`ข้อ 6 ผิดพลาด: ไม่พบบรรทัดข้อมูลแผนที่ในเครื่องที่มีตัวเลขตามด้วย MB (พบ: "${storageInfoText}")`);
+  }
+  console.log(`ตรวจสอบบรรทัดบอกพื้นที่: ผ่าน ("${storageInfoText.trim()}")`);
+
   if (!has206) {
     throw new Error('ข้อ 2 ผิดพลาด: ไม่มี request ไปที่ pmtiles ที่ได้สถานะ 206');
   }

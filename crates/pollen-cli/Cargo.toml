@@ -6,9 +6,6 @@ rust-version = "1.88"
 
 [dependencies]
 flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
-pmtiles = { version = "=0.28.1", default-features = false, features = ["file-async-tokio", "iter"] }
+pmtiles = { version = "=0.28.1", default-features = false, features = ["file-async-tokio", "iter", "write"] }
 futures-util = "0.3"
 tokio = { version = "1", features = ["rt", "macros"] }
-
-[dev-dependencies]
-pmtiles = { version = "=0.28.1", default-features = false, features = ["write"] }

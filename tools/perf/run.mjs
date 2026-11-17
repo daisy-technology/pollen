@@ -11,17 +11,24 @@ const webRoot = path.resolve(repoRoot, 'apps/web');
 const benchDir = path.resolve(repoRoot, 'bench');
 const resultsDir = path.resolve(benchDir, 'results');
 const baselineFile = path.resolve(benchDir, 'baseline.json');
-const worldDataFile = path.resolve(repoRoot, 'data/world.pmtiles');
-const regionDataFile = path.resolve(repoRoot, 'data/region.pmtiles');
+const worldFileEnv = process.env.POLLEN_WORLD_FILE;
+const worldDataFile = worldFileEnv
+  ? (path.isAbsolute(worldFileEnv) ? worldFileEnv : path.resolve(repoRoot, worldFileEnv))
+  : path.resolve(repoRoot, 'data/world.pmtiles');
+
+const regionFileEnv = process.env.POLLEN_REGION_FILE;
+const regionDataFile = regionFileEnv
+  ? (path.isAbsolute(regionFileEnv) ? regionFileEnv : path.resolve(repoRoot, regionFileEnv))
+  : path.resolve(repoRoot, 'data/region.pmtiles');
 
 if (!fs.existsSync(worldDataFile)) {
-  console.error('ไม่พบ data/world.pmtiles — กรุณารัน bash scripts/fetch-world.sh ก่อน');
-  process.exit(2);
+  console.error(`[bench] ไม่พบไฟล์ world: ${worldDataFile}`);
+  process.exit(1);
 }
 
 if (!fs.existsSync(regionDataFile)) {
-  console.error('ไม่พบ data/region.pmtiles — กรุณารัน bash scripts/fetch-region.sh ก่อน');
-  process.exit(2);
+  console.error(`[bench] ไม่พบไฟล์ region: ${regionDataFile}`);
+  process.exit(1);
 }
 
 // โหลด dependencies จาก apps/web
@@ -196,6 +203,21 @@ try {
       }
     });
 
+    const pageErrors = [];
+    page.on('pageerror', (err) => {
+      pageErrors.push(`Page error: ${err.message}`);
+    });
+
+    const checkMapErrors = async (scenario) => {
+      if (pageErrors.length > 0) {
+        throw new Error(`พบข้อผิดพลาดบนหน้าเว็บระหว่าง ${scenario} (รอบที่ ${r}): ${pageErrors.join('; ')}`);
+      }
+      const mapErrors = await page.evaluate(() => window.__mapErrors || []);
+      if (mapErrors.length > 0) {
+        throw new Error(`แผนที่ยิงเหตุการณ์ error ระหว่าง ${scenario} (รอบที่ ${r}): ${mapErrors.join('; ')}`);
+      }
+    };
+
     // ----------------------------------------------------
     // สถานการณ์ 1: world-cold
     // ----------------------------------------------------
@@ -224,6 +246,15 @@ try {
     await page.waitForFunction(() => window.__mapReady === true, null, { timeout: 60000 });
     const worldReadyMs = Math.round(performance.now() - worldStart);
 
+    if (fs.existsSync(regionDataFile)) {
+      const hasRegion = await page.evaluate(() => {
+        return !!(window.__map && window.__map.getSource('region'));
+      });
+      if (!hasRegion) {
+        throw new Error(`[bench] รอบที่ ${r}: คาดว่ามีไฟล์ region (${path.relative(repoRoot, regionDataFile)}) แต่ไม่พบ source "region" บนแผนที่`);
+      }
+    }
+
     await Promise.all(worldPendingBodies);
     page.off('response', onWorldResponse);
 
@@ -239,6 +270,8 @@ try {
     if (worldFeatureCount <= 0) {
       throw new Error(`ไม่พบ feature ใด ๆ ถูกวาดในมุมมอง world-cold (รอบที่ ${r})`);
     }
+
+    await checkMapErrors('world-cold');
 
     console.log(`  [world-cold]   ready: ${worldReadyMs} ms | reqs: ${worldRequests} | bytes: ${formatBytes(worldBytes)}`);
 
@@ -304,6 +337,8 @@ try {
     if (bangkokRegionFeatures <= 0) {
       throw new Error(`ไม่พบ feature ใด ๆ จาก source "region" ถูกวาดในมุมมอง bangkok-jump (รอบที่ ${r})`);
     }
+
+    await checkMapErrors('bangkok-jump');
 
     console.log(`  [bangkok-jump] idle: ${bangkokIdleMs} ms | reqs: ${regionRequests} | bytes: ${formatBytes(regionBytes)}`);
 
@@ -387,6 +422,35 @@ try {
       });
     });
 
+    // รอ idle (มี timeout) ก่อนตรวจ feature และ error ครั้งสุดท้าย
+    await page.evaluate(() => {
+      return new Promise((resolve, reject) => {
+        const map = window.__map;
+        if (!map) return reject(new Error('ไม่พบ window.__map หลัง pan-zoom'));
+        if (map.loaded() && map.areTilesLoaded()) {
+          return resolve();
+        }
+        const timer = setTimeout(() => {
+          map.off('idle', onIdle);
+          reject(new Error('หมดเวลา (30 วินาที) รอเหตุการณ์ idle หลัง pan-zoom'));
+        }, 30000);
+        function onIdle() {
+          clearTimeout(timer);
+          resolve();
+        }
+        map.once('idle', onIdle);
+      });
+    });
+
+    if (fs.existsSync(regionDataFile)) {
+      const hasRegionAfterPan = await page.evaluate(() => {
+        return !!(window.__map && window.__map.getSource('region'));
+      });
+      if (!hasRegionAfterPan) {
+        throw new Error(`[bench] รอบที่ ${r}: คาดว่ามีไฟล์ region แต่ไม่พบ source "region" บนแผนที่หลัง pan-zoom`);
+      }
+    }
+
     const panZoomFeatures = await page.evaluate(() => {
       const map = window.__map;
       if (!map) return 0;
@@ -402,6 +466,8 @@ try {
     const panZoomP50 = Number(calcPercentile(frameDeltas, 50).toFixed(2));
     const panZoomP95 = Number(calcPercentile(frameDeltas, 95).toFixed(2));
     const panZoomJank = frameDeltas.filter((d) => d > 33).length;
+
+    await checkMapErrors('pan-zoom');
 
     console.log(`  [pan-zoom]     p50: ${panZoomP50} ms | p95: ${panZoomP95} ms | jank (>33ms): ${panZoomJank} | frames: ${frameDeltas.length}`);
 
@@ -449,9 +515,15 @@ try {
   const pad = (n) => String(n).padStart(2, '0');
   const timestampStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
 
+  const benchLabel = process.env.BENCH_LABEL ? process.env.BENCH_LABEL.trim() : '';
+  const resultFileName = benchLabel
+    ? `${timestampStr}_${benchLabel}.json`
+    : `${timestampStr}.json`;
+
   const resultData = {
     timestamp: now.toISOString(),
     commit: commitHash,
+    label: benchLabel || undefined,
     environment: {
       chromeVersion,
       webglRenderer: webglInfo.renderer,
@@ -460,7 +532,9 @@ try {
       headless: true,
       viewport: { width: 1280, height: 720 },
       files: {
+        worldPmtilesPath: path.relative(repoRoot, worldDataFile).replace(/\\/g, '/'),
         worldPmtilesBytes: worldFileStat.size,
+        regionPmtilesPath: path.relative(repoRoot, regionDataFile).replace(/\\/g, '/'),
         regionPmtilesBytes: regionFileStat.size,
       },
     },
@@ -473,7 +547,7 @@ try {
     fs.mkdirSync(resultsDir, { recursive: true });
   }
 
-  const resultFilePath = path.resolve(resultsDir, `${timestampStr}.json`);
+  const resultFilePath = path.resolve(resultsDir, resultFileName);
   fs.writeFileSync(resultFilePath, JSON.stringify(resultData, null, 2), 'utf-8');
   console.log(`\n[bench] บันทึกผลลัพธ์ที่: ${resultFilePath}`);
 
@@ -495,7 +569,10 @@ try {
   // พิมพ์ตารางสรุป
   console.log('\n============================== ตารางสรุปผลการทดสอบ ==============================');
   console.log(`สภาพแวดล้อม: Chrome ${chromeVersion} | WebGL: ${webglInfo.renderer}`);
-  console.log(`ขนาดไฟล์: world.pmtiles (${formatBytes(worldFileStat.size)}) | region.pmtiles (${formatBytes(regionFileStat.size)})`);
+  console.log(`ขนาดไฟล์: world.pmtiles (${formatBytes(worldFileStat.size)}, ${path.relative(repoRoot, worldDataFile).replace(/\\/g, '/')}) | region.pmtiles (${formatBytes(regionFileStat.size)}, ${path.relative(repoRoot, regionDataFile).replace(/\\/g, '/')})`);
+  if (benchLabel) {
+    console.log(`Label: ${benchLabel}`);
+  }
   console.log(`จำนวนรอบ: ${RUNS} รอบ | Commit: ${commitHash}`);
   console.log('---------------------------------------------------------------------------------');
 
