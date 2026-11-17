@@ -1,0 +1,7 @@
+{
+  "name": "pollen-cache",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "index.mjs",
+  "types": "index.d.ts"
+}

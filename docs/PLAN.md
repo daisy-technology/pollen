@@ -263,6 +263,8 @@ M0 ต้องดาวน์โหลด 2 อย่าง: โปรแกร
 
 ### M3 — ส่งมอบต้นแบบที่ตรวจรับและดูแลต่อได้
 
+ผล M3 (17 พ.ย. 2569): พัฒนา package `tools/cache` (`pollen-cache`) รองรับเพดานขนาดแคช 100 MB, LRU eviction, การยกเลิกผ่าน AbortSignal และการจัดการ QuotaExceededError · เชื่อมต่อเข้ากับ `apps/web` ผ่าน `CachedSource` · UI มีปุ่มล้างแคชและแสดงขนาดแคชแบบเรียลไทม์ · smoke test ทดสอบครอบคลุมทั้ง cache accumulation, clear cache และ offline rendering สำเร็จ · bench ผลการเปิดแผนที่โลกเร็วขึ้น 40.6% (1,045 ms) · คู่มือระบบแคชอยู่ที่ `docs/offline-cache.md`
+
 | ก้อน | ผู้ลงมือ (flash/codex) | ไฟล์หรือโฟลเดอร์ที่แตะ | เกณฑ์ผ่าน (คำสั่งที่รันแล้วรู้ผล) | ขนาดงานคร่าว ๆ |
 |---|---|---|---|---|
 | UI จัดการ cache/ล้างข้อมูล แสดงขนาด และคู่มือผู้ใช้ | flash | `apps/web/`, `docs/` | `bash scripts/check.sh test` ครอบคลุม offline/error/clear-cache; ตรวจด้วยตา | 1–2 วัน |

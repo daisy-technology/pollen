@@ -57,6 +57,8 @@ run_build() {
 
 run_test() {
   check_rust "test"
+  echo "กำลังรันการทดสอบตรรกะ cache (tools/cache)..."
+  (cd "${ROOT_DIR}" && node tools/cache/test.mjs)
   echo "กำลังรัน typecheck สำหรับ apps/web..."
   (cd "${WEB_DIR}" && npm run typecheck)
   echo "กำลังรัน smoke test สำหรับ apps/web..."

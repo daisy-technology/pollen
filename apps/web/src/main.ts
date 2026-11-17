@@ -1,14 +1,17 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import * as maplibregl from 'maplibre-gl';
-import { Protocol } from 'pmtiles';
+import { Protocol, PMTiles } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
+import { TileCache, CachedSource } from 'pollen-cache';
 
 declare global {
   interface Window {
     __mapReady?: boolean;
     __map?: maplibregl.Map;
     __mapErrors?: string[];
+    __tileCache?: TileCache;
+    __clearCache?: () => Promise<void>;
   }
 }
 
@@ -17,6 +20,12 @@ window.__mapErrors = [];
 
 const protocol = new Protocol();
 maplibregl.addProtocol('pmtiles', protocol.tile);
+
+// ระบบแคชข้อมูลไทล์และช่วงไบต์ พร้อมเพดาน 100 MB
+const tileCache = new TileCache({
+  maxBytes: 100 * 1024 * 1024,
+});
+window.__tileCache = tileCache;
 
 async function checkPMTilesAvailable(url: string): Promise<{ exists: boolean; valid: boolean; size?: number }> {
   try {
@@ -66,18 +75,49 @@ async function initMap() {
   const regionSizeText = regionStatus.exists && typeof regionStatus.size === 'number'
     ? `${(regionStatus.size / (1024 * 1024)).toFixed(1)} MB`
     : 'ไม่มี';
-  const storageInfoText = `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก ${worldSizeText} · กรุงเทพฯ ${regionSizeText}`;
+
+  async function getStorageInfoText(): Promise<string> {
+    const stats = await tileCache.getStats();
+    const cacheMb = (stats.totalBytes / (1024 * 1024)).toFixed(1);
+    return `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก ${worldSizeText} · กรุงเทพฯ ${regionSizeText} · แคช ${cacheMb} MB`;
+  }
+
+  async function updateStorageNotice() {
+    const infoText = await getStorageInfoText();
+    if (regionNoticeEl && regionAvailable) {
+      regionNoticeEl.textContent = infoText;
+      regionNoticeEl.style.display = 'block';
+    }
+  }
+
+  window.__clearCache = async () => {
+    await tileCache.clear();
+    await updateStorageNotice();
+  };
+
+  const clearCacheBtn = document.getElementById('clear-cache-btn');
+  if (clearCacheBtn) {
+    clearCacheBtn.addEventListener('click', async () => {
+      await window.__clearCache?.();
+      clearCacheBtn.textContent = 'ล้างแล้ว';
+      setTimeout(() => {
+        clearCacheBtn.textContent = 'ล้างแคช';
+      }, 1500);
+    });
+  }
+
+  const initialStorageInfo = await getStorageInfoText();
 
   if (!worldStatus.exists) {
     if (statusMsgEl) {
-      statusMsgEl.innerHTML = `<div>ยังไม่มีไฟล์แผนที่ — รัน bash scripts/fetch-world.sh</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${storageInfoText}</div>`;
+      statusMsgEl.innerHTML = `<div>ยังไม่มีไฟล์แผนที่ — รัน bash scripts/fetch-world.sh</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${initialStorageInfo}</div>`;
       statusMsgEl.style.display = 'block';
     }
     return;
   }
   if (!worldStatus.valid) {
     if (statusMsgEl) {
-      statusMsgEl.innerHTML = `<div>ไฟล์แผนที่ world.pmtiles เสียหาย หรือรูปแบบไม่ถูกต้อง</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${storageInfoText}</div>`;
+      statusMsgEl.innerHTML = `<div>ไฟล์แผนที่ world.pmtiles เสียหาย หรือรูปแบบไม่ถูกต้อง</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${initialStorageInfo}</div>`;
       statusMsgEl.style.display = 'block';
     }
     return;
@@ -86,20 +126,33 @@ async function initMap() {
   let regionAvailable = false;
   if (!regionStatus.exists) {
     if (regionNoticeEl) {
-      regionNoticeEl.innerHTML = `<div>ยังไม่มีข้อมูลละเอียด</div><div style="margin-top: 4px;">${storageInfoText}</div>`;
+      regionNoticeEl.innerHTML = `<div>ยังไม่มีข้อมูลละเอียด</div><div style="margin-top: 4px;">${initialStorageInfo}</div>`;
       regionNoticeEl.style.display = 'block';
     }
   } else if (!regionStatus.valid) {
     if (regionNoticeEl) {
-      regionNoticeEl.innerHTML = `<div>ไฟล์ข้อมูลละเอียด region.pmtiles เสียหาย</div><div style="margin-top: 4px;">${storageInfoText}</div>`;
+      regionNoticeEl.innerHTML = `<div>ไฟล์ข้อมูลละเอียด region.pmtiles เสียหาย</div><div style="margin-top: 4px;">${initialStorageInfo}</div>`;
       regionNoticeEl.style.display = 'block';
     }
   } else {
     regionAvailable = true;
     if (regionNoticeEl) {
-      regionNoticeEl.textContent = storageInfoText;
+      regionNoticeEl.textContent = initialStorageInfo;
       regionNoticeEl.style.display = 'block';
     }
+  }
+
+  // ลงทะเบียน CachedSource ให้กับ protocol
+  const worldUrl = `${window.location.origin}/world.pmtiles`;
+  const worldSource = new CachedSource(worldUrl, tileCache);
+  const worldPMTiles = new PMTiles(worldSource);
+  protocol.add(worldPMTiles);
+
+  if (regionAvailable) {
+    const regionUrl = `${window.location.origin}/region.pmtiles`;
+    const regionSource = new CachedSource(regionUrl, tileCache);
+    const regionPMTiles = new PMTiles(regionSource);
+    protocol.add(regionPMTiles);
   }
 
   const flavor = namedFlavor('light');
@@ -190,8 +243,9 @@ async function initMap() {
     }
   });
 
-  map.once('idle', () => {
+  map.on('idle', () => {
     window.__mapReady = true;
+    updateStorageNotice().catch(() => {});
   });
 
   const overviewBtn = document.getElementById('overview-btn');

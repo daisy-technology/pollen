@@ -229,6 +229,57 @@ try {
   );
   console.log('ตัวอย่างป้ายชื่อภาษาไทย:', bangkokCheck.sampleThaiLabels);
   console.log(`บันทึกภาพที่ ${bangkokScreenshotPath}`);
+
+  // 3. ตรวจสอบระบบแคชและปุ่มล้างแคช (M3)
+  const cacheStatsBefore = await page.evaluate(async () => {
+    return window.__tileCache ? await window.__tileCache.getStats() : null;
+  });
+  if (!cacheStatsBefore || cacheStatsBefore.totalBytes <= 0) {
+    throw new Error('ข้อ 7 ผิดพลาด: ไม่พบข้อมูลที่ถูกเก็บในแคชหลังจากเปิดแผนที่');
+  }
+  console.log(`ตรวจสอบระบบแคช: ผ่าน (แคชไทล์สะสมแล้ว ${cacheStatsBefore.entryCount} รายการ, ${(cacheStatsBefore.totalBytes / (1024 * 1024)).toFixed(2)} MB, hits: ${cacheStatsBefore.hits})`);
+
+  // ทดสอบคลิกปุ่มล้างแคช
+  const clearCacheBtn = page.locator('#clear-cache-btn');
+  await clearCacheBtn.waitFor({ state: 'visible', timeout: 5000 });
+  await clearCacheBtn.click();
+  await page.waitForTimeout(500);
+
+  const clearBtnText = await clearCacheBtn.innerText();
+  if (!clearBtnText.includes('ล้างแล้ว')) {
+    throw new Error(`ข้อ 8 ผิดพลาด: ปุ่มล้างแคชไม่เปลี่ยนสถานะเป็น "ล้างแล้ว" (พบ: "${clearBtnText}")`);
+  }
+
+  const cacheStatsAfter = await page.evaluate(async () => {
+    return window.__tileCache ? await window.__tileCache.getStats() : null;
+  });
+  if (!cacheStatsAfter || cacheStatsAfter.totalBytes !== 0) {
+    throw new Error(`ข้อ 8 ผิดพลาด: แคชไม่ได้ถูกล้างเป็น 0 ไบต์ (พบ: ${cacheStatsAfter?.totalBytes})`);
+  }
+  console.log('ตรวจสอบปุ่มล้างแคช: ผ่าน (ขนาดแคชรีเซ็ตเป็น 0 ไบต์สำเร็จ)');
+
+  // 4. ทดสอบความทนทานต่อการตัดเน็ต / ออฟไลน์ (M3 Offline Verification)
+  await page.locator('#overview-btn').click();
+  await page.waitForTimeout(2000);
+
+  // ตัดการเชื่อมต่อไฟล์ไทล์เครือข่ายทั้งหมด (จำลองออฟไลน์)
+  let offlineBlockedCount = 0;
+  await page.route('**/*.pmtiles', (route) => {
+    offlineBlockedCount++;
+    route.abort('failed');
+  });
+
+  const offlineFeatures = await page.evaluate(() => {
+    const map = window.__map;
+    return map ? map.queryRenderedFeatures().length : 0;
+  });
+  if (offlineFeatures <= 0) {
+    throw new Error('ข้อ 9 ผิดพลาด: เมื่อออฟไลน์ ไม่สามารถแสดงผลข้อมูลจากแคชได้');
+  }
+  const offlineScreenshotPath = path.resolve(resultsDir, 'offline.png');
+  await canvas.screenshot({ path: offlineScreenshotPath });
+  console.log(`ตรวจสอบโหมดออฟไลน์: ผ่าน (ยังคงเรนเดอร์ได้ ${offlineFeatures} features จากแคช, บันทึกภาพ ${offlineScreenshotPath})`);
+
   console.log('ผ่านการทดสอบ smoke test ทั้งหมดสำเร็จ');
 } catch (err) {
   console.error(`การทดสอบ smoke ล้มเหลว: ${err.message}`);

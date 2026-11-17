@@ -1,0 +1,87 @@
+export interface RangeResponse {
+  data: ArrayBuffer;
+  etag?: string;
+  expires?: string;
+  cacheControl?: string;
+}
+
+export interface RangeMetadata {
+  etag?: string;
+  cacheControl?: string;
+}
+
+export interface CacheEntryMetadata {
+  key: string;
+  size: number;
+  lastUsed: number;
+}
+
+export interface CacheStats {
+  totalBytes: number;
+  entryCount: number;
+  maxBytes: number;
+  hits: number;
+  misses: number;
+  evictions: number;
+}
+
+export interface StorageAdapter {
+  get(key: string): Promise<RangeResponse | null>;
+  set(key: string, data: ArrayBuffer, metadata?: RangeMetadata): Promise<void>;
+  delete(key: string): Promise<void>;
+  clear(): Promise<void>;
+  getAllKeys(): Promise<string[]>;
+  getMetadata(key: string): Promise<CacheEntryMetadata | null>;
+  getTotalBytes(): Promise<number>;
+}
+
+export class MemoryStorageAdapter implements StorageAdapter {
+  constructor(options?: { simulateQuotaError?: boolean });
+  get(key: string): Promise<RangeResponse | null>;
+  set(key: string, data: ArrayBuffer, metadata?: RangeMetadata): Promise<void>;
+  delete(key: string): Promise<void>;
+  clear(): Promise<void>;
+  getAllKeys(): Promise<string[]>;
+  getMetadata(key: string): Promise<CacheEntryMetadata | null>;
+  getTotalBytes(): Promise<number>;
+}
+
+export class IndexedDBStorageAdapter implements StorageAdapter {
+  constructor(dbName?: string, storeName?: string);
+  get(key: string): Promise<RangeResponse | null>;
+  set(key: string, data: ArrayBuffer, metadata?: RangeMetadata): Promise<void>;
+  delete(key: string): Promise<void>;
+  clear(): Promise<void>;
+  getAllKeys(): Promise<string[]>;
+  getMetadata(key: string): Promise<CacheEntryMetadata | null>;
+  getTotalBytes(): Promise<number>;
+}
+
+export interface TileCacheOptions {
+  maxBytes?: number;
+  storage?: StorageAdapter;
+}
+
+export class TileCache {
+  maxBytes: number;
+  storage: StorageAdapter;
+  hits: number;
+  misses: number;
+  evictions: number;
+  constructor(options?: TileCacheOptions);
+  get(url: string, offset: number, length: number): Promise<RangeResponse | null>;
+  put(url: string, offset: number, length: number, data: ArrayBuffer, metadata?: RangeMetadata): Promise<void>;
+  clear(): Promise<void>;
+  getStats(): Promise<CacheStats>;
+}
+
+export interface Source {
+  getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse>;
+  getKey(): string;
+}
+
+export class CachedSource implements Source {
+  constructor(url: string | Source, cache: TileCache, options?: Record<string, unknown>);
+  getKey(): string;
+  getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse>;
+}
