@@ -1,7 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import * as maplibregl from 'maplibre-gl';
-import { Protocol, PMTiles } from 'pmtiles';
+import { Protocol, PMTiles, EtagMismatch } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import { TileCache, CachedSource } from 'pollen-cache';
 
@@ -69,6 +69,9 @@ async function checkPMTilesAvailable(url: string, cache?: TileCache): Promise<{ 
     const res = await fetch(fullUrl, {
       headers: { Range: 'bytes=0-16383' },
     });
+    if (res.status === 404) {
+      return { exists: false, valid: false };
+    }
     if (res.status === 200 || res.status === 206) {
       let size: number | undefined;
       const contentRange = res.headers.get('content-range');
@@ -83,11 +86,17 @@ async function checkPMTilesAvailable(url: string, cache?: TileCache): Promise<{ 
           size = parseInt(cl, 10);
         }
       }
+      if (res.status === 200 && size !== undefined && size > 16384) {
+        try { await res.body?.cancel(); } catch {}
+        return { exists: true, valid: false, size };
+      }
       const buf = await res.arrayBuffer();
       if (isValidPMTiles(buf)) {
         if (cache) {
-          const etag = res.headers.get('ETag') || undefined;
-          cache.put(fullUrl, 0, buf.byteLength, buf, { etag }).catch(() => {});
+          const etagHeader = res.headers.get('ETag');
+          const etag = etagHeader && !etagHeader.startsWith('W/') ? etagHeader : undefined;
+          const headerSlice = buf.byteLength <= 16384 ? buf : buf.slice(0, 16384);
+          await cache.put(fullUrl, 0, headerSlice.byteLength, headerSlice, { etag }).catch(() => {});
         }
         return { exists: true, valid: true, size };
       }
@@ -111,12 +120,12 @@ async function initMap() {
 
   // ลงทะเบียน CachedSource ให้กับ protocol ตั้งแต่เริ่มต้น เพื่อให้พร้อมตอบสนองแม้จะออฟไลน์
   const worldUrl = `${window.location.origin}/world.pmtiles`;
-  const worldSource = new CachedSource(worldUrl, tileCache);
+  const worldSource = new CachedSource(worldUrl, tileCache, { EtagMismatchClass: EtagMismatch });
   const worldPMTiles = new PMTiles(worldSource);
   protocol.add(worldPMTiles);
 
   const regionUrl = `${window.location.origin}/region.pmtiles`;
-  const regionSource = new CachedSource(regionUrl, tileCache);
+  const regionSource = new CachedSource(regionUrl, tileCache, { EtagMismatchClass: EtagMismatch });
   const regionPMTiles = new PMTiles(regionSource);
   protocol.add(regionPMTiles);
 

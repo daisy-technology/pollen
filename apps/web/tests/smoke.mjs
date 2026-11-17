@@ -239,15 +239,20 @@ try {
   }
   console.log(`ตรวจสอบระบบแคช: ผ่าน (แคชไทล์สะสมแล้ว ${cacheStatsBefore.entryCount} รายการ, ${(cacheStatsBefore.totalBytes / (1024 * 1024)).toFixed(2)} MB, hits: ${cacheStatsBefore.hits})`);
 
-  // 4. ทดสอบความทนทานต่อการตัดเน็ต / ออฟไลน์ (M3 Offline Verification)
-  // ตัดการเชื่อมต่อไฟล์ไทล์เครือข่ายทั้งหมด (จำลองออฟไลน์)
+  // 4. ทดสอบการโหลดซ้ำเมื่อตัดการเชื่อมต่อ .pmtiles (M3 Offline Reload Verification)
+  // ขอบเขต: บล็อกคำขอ .pmtiles ทั้งหมดจากเครือข่าย (ส่วน app shell และ local glyphs/sprites จาก localhost ยังทำงาน)
   let offlineBlockedCount = 0;
   await page.route('**/*.pmtiles', (route) => {
     offlineBlockedCount++;
     route.abort('failed');
   });
 
-  // บังคับ reload หน้าขณะออฟไลน์ เพื่อทดสอบการบูตและการเรนเดอร์จาก IndexedDB ล้วน
+  const offlineJsErrors = [];
+  page.on('pageerror', (err) => {
+    offlineJsErrors.push(err.message);
+  });
+
+  // บังคับ reload หน้าขณะบล็อก .pmtiles เพื่อพิสูจน์การบูตและเรนเดอร์จาก IndexedDB ล้วน
   await page.reload({ waitUntil: 'load' });
   try {
     await page.waitForFunction(() => window.__mapReady === true, null, { timeout: 60000 });
@@ -255,16 +260,44 @@ try {
     throw new Error('ข้อ 9 ผิดพลาด: window.__mapReady ไม่เป็น true ในโหมดออฟไลน์หลังจาก reload');
   }
 
-  const offlineFeatures = await page.evaluate(() => {
+  const offlineState = await page.evaluate(async () => {
     const map = window.__map;
-    return map ? map.queryRenderedFeatures().length : 0;
+    const stats = window.__tileCache ? await window.__tileCache.getStats() : null;
+    const noticeEl = document.getElementById('region-notice');
+    return {
+      features: map ? map.queryRenderedFeatures().length : 0,
+      mapErrors: window.__mapErrors || [],
+      stats,
+      noticeText: noticeEl ? noticeEl.textContent : '',
+    };
   });
-  if (offlineFeatures <= 0) {
+
+  if (offlineState.features <= 0) {
     throw new Error('ข้อ 9 ผิดพลาด: เมื่อออฟไลน์และ reload หน้า ไม่สามารถแสดงผลข้อมูลจากแคชได้');
   }
+  if (offlineState.features < worldFeatures) {
+    throw new Error(
+      `ข้อ 9 ผิดพลาด: จำนวน feature หลัง reload จากแคช (${offlineState.features}) น้อยกว่ามุมมองโลกออนไลน์ (${worldFeatures})`
+    );
+  }
+  if (offlineState.mapErrors.length > 0) {
+    throw new Error(`ข้อ 9 ผิดพลาด: พบ map error หลัง reload จากแคช: ${offlineState.mapErrors.join('; ')}`);
+  }
+  if (offlineJsErrors.length > 0) {
+    throw new Error(`ข้อ 9 ผิดพลาด: พบ uncaught pageerror หลัง reload จากแคช: ${offlineJsErrors.join('; ')}`);
+  }
+  if (!offlineState.stats || offlineState.stats.hits <= 0) {
+    throw new Error('ข้อ 9 ผิดพลาด: ไม่พบ cache hits หลัง reload แสดงว่าไม่ได้อ่านจาก IndexedDB');
+  }
+  if (offlineBlockedCount <= 0) {
+    throw new Error('ข้อ 9 ผิดพลาด: route บล็อก .pmtiles ไม่ถูกเรียกใช้งาน');
+  }
+
   const offlineScreenshotPath = path.resolve(resultsDir, 'offline.png');
   await canvas.screenshot({ path: offlineScreenshotPath });
-  console.log(`ตรวจสอบโหมดออฟไลน์ (reload จาก IndexedDB): ผ่าน (ยังคงเรนเดอร์ได้ ${offlineFeatures} features จากแคช, บันทึกภาพ ${offlineScreenshotPath})`);
+  console.log(
+    `ตรวจสอบโหมดออฟไลน์ (reload จาก IndexedDB โดยบล็อก .pmtiles ${offlineBlockedCount} คำขอ): ผ่าน (เรนเดอร์ได้ ${offlineState.features}/${worldFeatures} features, cache hits=${offlineState.stats.hits}, 0 map errors, บันทึกภาพ ${offlineScreenshotPath})`
+  );
 
   // ปลดบล็อกเครือข่ายสำหรับขั้นตอนถัดไป
   await page.unroute('**/*.pmtiles');
@@ -286,7 +319,92 @@ try {
   if (!cacheStatsAfter || cacheStatsAfter.totalBytes !== 0) {
     throw new Error(`ข้อ 8 ผิดพลาด: แคชไม่ได้ถูกล้างเป็น 0 ไบต์ (พบ: ${cacheStatsAfter?.totalBytes})`);
   }
-  console.log('ตรวจสอบปุ่มล้างแคช: ผ่าน (ขนาดแคชรีเซ็ตเป็น 0 ไบต์สำเร็จ)');
+  const noticeAfterClear = await page.evaluate(() => {
+    const el = document.getElementById('region-notice');
+    return el ? el.textContent : '';
+  });
+  if (!/แคช\s*0\.0\s*MB/.test(noticeAfterClear || '')) {
+    throw new Error(`ข้อ 8 ผิดพลาด: แถบสถานะไม่แสดง แคช 0.0 MB หลังล้างแคช (พบ: "${noticeAfterClear}")`);
+  }
+  console.log('ตรวจสอบปุ่มล้างแคช: ผ่าน (ขนาดแคชรีเซ็ตเป็น 0 ไบต์ และ UI แสดง แคช 0.0 MB)');
+
+  // 6. ทดสอบกรณีผิดพลาดตอนเริ่มต้น (Startup Error Handling บน context ใหม่ที่แคชว่าง)
+  // 6.1 world.pmtiles สูญหาย (404)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const errPage = await ctx.newPage();
+    await errPage.route('**/world.pmtiles', (route) =>
+      route.fulfill({ status: 404, body: 'Not Found' })
+    );
+    await errPage.goto(baseUrl, { waitUntil: 'load' });
+    await errPage.waitForFunction(
+      () => {
+        const el = document.getElementById('status-message');
+        return Boolean(el && el.style.display === 'block' && el.textContent);
+      },
+      null,
+      { timeout: 15000 }
+    );
+    const msg = await errPage.locator('#status-message').innerText();
+    if (!msg.includes('ยังไม่มีไฟล์แผนที่')) {
+      await ctx.close();
+      throw new Error(`ข้อ 10 ผิดพลาด: เมื่อ world.pmtiles เป็น 404 ไม่แสดงข้อความเตือนที่คาด (พบ: "${msg}")`);
+    }
+    await ctx.close();
+    console.log('ตรวจสอบกรณี world.pmtiles สูญหาย (404): ผ่าน');
+  }
+
+  // 6.2 world.pmtiles เสียหาย (magic header ไม่ถูกต้อง)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const errPage = await ctx.newPage();
+    const corruptBuf = Buffer.alloc(127, 0x58); // 'XXXX...'
+    await errPage.route('**/world.pmtiles', (route) =>
+      route.fulfill({
+        status: 206,
+        headers: {
+          'Content-Range': 'bytes 0-126/127',
+          'Content-Length': '127',
+        },
+        body: corruptBuf,
+      })
+    );
+    await errPage.goto(baseUrl, { waitUntil: 'load' });
+    await errPage.waitForFunction(
+      () => {
+        const el = document.getElementById('status-message');
+        return Boolean(el && el.style.display === 'block' && el.textContent);
+      },
+      null,
+      { timeout: 15000 }
+    );
+    const msg = await errPage.locator('#status-message').innerText();
+    if (!msg.includes('เสียหาย')) {
+      await ctx.close();
+      throw new Error(`ข้อ 10 ผิดพลาด: เมื่อ world.pmtiles เสียหาย ไม่แสดงข้อความไฟล์เสีย (พบ: "${msg}")`);
+    }
+    await ctx.close();
+    console.log('ตรวจสอบกรณี world.pmtiles เสียหาย: ผ่าน');
+  }
+
+  // 6.3 region.pmtiles ไม่มี (404) แต่ world ยังแสดงผลได้ปกติ
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const errPage = await ctx.newPage();
+    await errPage.route('**/region.pmtiles', (route) =>
+      route.fulfill({ status: 404, body: 'Not Found' })
+    );
+    await errPage.goto(baseUrl, { waitUntil: 'load' });
+    await errPage.waitForFunction(() => window.__mapReady === true, null, { timeout: 60000 });
+    const notice = await errPage.locator('#region-notice').innerText();
+    const feats = await errPage.evaluate(() => (window.__map ? window.__map.queryRenderedFeatures().length : 0));
+    if (!notice.includes('ยังไม่มีข้อมูลละเอียด') || feats <= 0) {
+      await ctx.close();
+      throw new Error(`ข้อ 10 ผิดพลาด: กรณีไม่มี region.pmtiles ทำงานไม่ถูกต้อง (notice="${notice}", feats=${feats})`);
+    }
+    await ctx.close();
+    console.log('ตรวจสอบกรณี region.pmtiles ไม่มี (fallback ภาพรวมโลก): ผ่าน');
+  }
 
   console.log('ผ่านการทดสอบ smoke test ทั้งหมดสำเร็จ');
 } catch (err) {

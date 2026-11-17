@@ -83,6 +83,14 @@ function getCommitHash() {
   }
 }
 
+function isWorkingTreeDirty() {
+  try {
+    return execSync('git status --porcelain', { cwd: repoRoot }).toString().trim().length > 0;
+  } catch {
+    return null;
+  }
+}
+
 function formatBytes(bytes) {
   if (bytes === 0) return '0 B';
   const k = 1024;
@@ -508,6 +516,7 @@ try {
   };
 
   const commitHash = getCommitHash();
+  const commitDirty = isWorkingTreeDirty();
   const worldFileStat = fs.statSync(worldDataFile);
   const regionFileStat = fs.statSync(regionDataFile);
   const now = new Date();
@@ -523,6 +532,7 @@ try {
   const resultData = {
     timestamp: now.toISOString(),
     commit: commitHash,
+    commitDirty,
     label: benchLabel || undefined,
     environment: {
       chromeVersion,
@@ -531,6 +541,7 @@ try {
       isSoftwareRenderer,
       headless: true,
       viewport: { width: 1280, height: 720 },
+      cacheMode: 'cold browser context per run (IndexedDB/HTTP cache empty on start; shared local loopback Vite server)',
       files: {
         worldPmtilesPath: path.relative(repoRoot, worldDataFile).replace(/\\/g, '/'),
         worldPmtilesBytes: worldFileStat.size,
@@ -573,7 +584,7 @@ try {
   if (benchLabel) {
     console.log(`Label: ${benchLabel}`);
   }
-  console.log(`จำนวนรอบ: ${RUNS} รอบ | Commit: ${commitHash}`);
+  console.log(`จำนวนรอบ: ${RUNS} รอบ | Commit: ${commitHash}${commitDirty ? ' (dirty)' : ''}`);
   console.log('---------------------------------------------------------------------------------');
 
   const metricDefs = [

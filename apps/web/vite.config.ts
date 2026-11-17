@@ -34,6 +34,15 @@ function serveStaticFile(filePath: string, req: any, res: any) {
   const stat = fs.statSync(filePath);
   const fileSize = stat.size;
   const contentType = getContentType(filePath);
+  const etag = `"${fileSize.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+
+  const ifMatch = req.headers['if-match'];
+  if (ifMatch && ifMatch !== '*' && ifMatch !== etag) {
+    res.statusCode = 412;
+    res.setHeader('ETag', etag);
+    res.end();
+    return;
+  }
 
   const range = req.headers.range;
   if (range && range.startsWith('bytes=')) {
@@ -44,6 +53,7 @@ function serveStaticFile(filePath: string, req: any, res: any) {
     if (isNaN(start) || start >= fileSize || end >= fileSize || start > end) {
       res.statusCode = 416;
       res.setHeader('Content-Range', `bytes */${fileSize}`);
+      res.setHeader('ETag', etag);
       res.end();
       return;
     }
@@ -54,6 +64,7 @@ function serveStaticFile(filePath: string, req: any, res: any) {
       'Accept-Ranges': 'bytes',
       'Content-Length': chunksize,
       'Content-Type': contentType,
+      'ETag': etag,
       'Cache-Control': 'public, max-age=3600',
     });
     if (req.method === 'HEAD') {
@@ -66,6 +77,7 @@ function serveStaticFile(filePath: string, req: any, res: any) {
       'Content-Length': fileSize,
       'Content-Type': contentType,
       'Accept-Ranges': 'bytes',
+      'ETag': etag,
       'Cache-Control': 'public, max-age=3600',
     });
     if (req.method === 'HEAD') {

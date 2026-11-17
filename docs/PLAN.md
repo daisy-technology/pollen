@@ -1,6 +1,6 @@
 # แผนโปรเจกต์ pollen
 
-สถานะ: แผนผ่านการตรวจรับ 16 พ.ย. 2569 · M0 เสร็จและตรวจรับแล้ว (PR #1 และ #2) · M1 เสร็จและตรวจรับแล้ว (PR #3 และ #4) · M2 เสร็จและวัดผลแล้ว (PR #5 และ #6 ผลวัดอยู่ที่ `docs/measurements.md` และ `docs/slim-compare.md`) · M3 เสร็จและตรวจรับแล้ว 17 พ.ย. 2569 (PR #7 และ #8 คู่มืออยู่ที่ `docs/offline-cache.md`)
+สถานะ: แผนผ่านการตรวจรับ 16 พ.ย. 2569 · M0 เสร็จและตรวจรับแล้ว (PR #1 และ #2) · M1 เสร็จและตรวจรับแล้ว (PR #3 และ #4) · M2 เสร็จและวัดผลแล้ว (PR #5 และ #6 ผลวัดอยู่ที่ `docs/measurements.md` และ `docs/slim-compare.md`) · M3 แก้ตามข้อตรวจรับ Codex ครบแล้ว (PR #7, PR #8 และชุดแก้บน `m3-accept-fixes` · คู่มืออยู่ที่ `docs/offline-cache.md`)
 ที่มา: ฉบับร่างโดย Codex (`gpt-6.1-sol`) ข้อเท็จจริงโดย flash (`gemini-3.8-flash-high`) ตัวหลัก (Claude) ตรวจตัวเลขกับต้นทางและปรับตามข้อ 0.3
 ผู้ลงมือ: flash กับ Codex ตามตารางในหัวข้อ 6 ตัวหลักตรวจรับและแนะนำแผน ไม่เขียนโค้ด
 ตัวเลขงบพื้นที่และจำนวนรอบทดสอบในเอกสารนี้เป็นข้อเสนอ ไม่ใช่ผลที่วัดได้ ยกเว้นตารางข้อ 0.2
@@ -263,7 +263,7 @@ M0 ต้องดาวน์โหลด 2 อย่าง: โปรแกร
 
 ### M3 — ส่งมอบต้นแบบที่ตรวจรับและดูแลต่อได้
 
-ผล M3 (17 พ.ย. 2569): พัฒนา package `tools/cache` (`pollen-cache`) รองรับเพดานขนาดแคช 100 MB, LRU eviction, การยกเลิกผ่าน AbortSignal และการจัดการ QuotaExceededError · เชื่อมต่อเข้ากับ `apps/web` ผ่าน `CachedSource` · UI มีปุ่มล้างแคชและแสดงขนาดแคชแบบเรียลไทม์ · smoke test ทดสอบครอบคลุมทั้ง cache accumulation, clear cache และ offline rendering สำเร็จ · bench ผลการเปิดแผนที่โลกเร็วขึ้น 40.6% (1,045 ms) · คู่มือระบบแคชอยู่ที่ `docs/offline-cache.md`
+ผล M3 (17 พ.ย. 2569): พัฒนา package `tools/cache` (`pollen-cache` ค่าตั้งต้น 50 MiB, หน้าเว็บตั้ง 100 MiB) พร้อม shared cross-instance lock, LRU eviction (คำนวณขนาดสุทธิเมื่อเขียนทับ), ตรวจสอบขอบเขต HTTP Range / `Content-Range` (ปฏิเสธข้อมูลไม่ครบที่ไม่ใช่ EOF) และ `EtagMismatch` สำหรับ PMTiles, `AbortSignal`, `QuotaExceededError` และ IndexedDB fallback · เชื่อมต่อ `apps/web` ผ่าน `CachedSource` พร้อม UI แสดงขนาดแคชและปุ่มล้างแคช · `tools/cache/test.mjs` ผ่าน 12/12, `smoke.mjs` ครอบคลุม reload ออฟไลน์ (บล็อก `**/*.pmtiles`), ล้างแคช และ error startup (404/corrupt/region fallback) · bench (`bench/results/2026-11-17_11-10-01_m3.json` บน commit `2927062`, `commitDirty: false`, 5 รอบ): `world-cold` ready median 1,357 ms (min 1,125, max 2,437 ms; เร็วขึ้น 22.9% จาก baseline 1,760 ms), requests 9 (-10.0%), `bangkok-jump` 1,437 ms (+38.8% จากรอเขียน IndexedDB commit ก่อน idle), `pan-zoom` p50 16.7 / p95 17.1 ms, jank median 0 (min 0, max 2 รวม 2 จาก 2,404 เฟรม) · `scripts/check.sh all` รันครบ `build/test/bench` · คู่มืออยู่ที่ `docs/offline-cache.md`
 
 | ก้อน | ผู้ลงมือ (flash/codex) | ไฟล์หรือโฟลเดอร์ที่แตะ | เกณฑ์ผ่าน (คำสั่งที่รันแล้วรู้ผล) | ขนาดงานคร่าว ๆ |
 |---|---|---|---|---|
