@@ -3,27 +3,32 @@
  * รองรับ:
  * - กำหนดเพดานขนาดแคช (maxBytes quota ceiling)
  * - การลบรายการเก่าออกเมื่อพื้นที่เต็มตามลำดับการใช้งาน (LRU eviction)
+ * - การจัดคิวเขียนและล้างแคชแบบเรียงลำดับ (Serialized Mutation Queue) ป้องกัน race condition
  * - รองรับการยกเลิกคำขอผ่าน AbortSignal
+ * - ตรวจสอบ ETag/Revision ความถูกต้องของ archive
+ * - บันทึกและดึงขนาดรวม (Total Bytes) แบบ O(1) โดยแยก metadata ออกจากก้อนข้อมูลขนาดใหญ่
+ * - ตรวจจับและ fallback อัตโนมัติเมื่อเบราว์เซอร์ไม่อนุญาตให้เปิด IndexedDB
  * - จัดการข้อผิดพลาดกรณีพื้นที่ไม่พอ (QuotaExceededError handling)
- * - รายงานสถิติขนาดแคชและจำนวนรายการ (CacheStats)
- * - การล้างแคช (clearCache)
  */
 
 export class MemoryStorageAdapter {
   constructor(options = {}) {
-    this.entries = new Map(); // key -> { data, size, lastUsed, etag, cacheControl }
+    this.metaStore = new Map(); // key -> { key, size, lastUsed, etag, cacheControl }
+    this.dataStore = new Map(); // key -> ArrayBuffer
     this.totalBytes = 0;
     this.simulateQuotaError = options.simulateQuotaError || false;
   }
 
   async get(key) {
-    const entry = this.entries.get(key);
-    if (!entry) return null;
-    entry.lastUsed = Date.now();
+    const meta = this.metaStore.get(key);
+    if (!meta) return null;
+    meta.lastUsed = Date.now();
+    const data = this.dataStore.get(key);
+    if (!data) return null;
     return {
-      data: entry.data.slice(0),
-      etag: entry.etag,
-      cacheControl: entry.cacheControl,
+      data: data.slice(0),
+      etag: meta.etag,
+      cacheControl: meta.cacheControl,
     };
   }
 
@@ -33,46 +38,47 @@ export class MemoryStorageAdapter {
       err.name = 'QuotaExceededError';
       throw err;
     }
-    const existing = this.entries.get(key);
-    if (existing) {
-      this.totalBytes -= existing.size;
+    const existingMeta = this.metaStore.get(key);
+    if (existingMeta) {
+      this.totalBytes -= existingMeta.size;
     }
     const size = data.byteLength || data.length || 0;
-    this.entries.set(key, {
-      data: data.slice(0),
+    this.metaStore.set(key, {
+      key,
       size,
       lastUsed: Date.now(),
       etag: metadata.etag,
       cacheControl: metadata.cacheControl,
     });
+    this.dataStore.set(key, data.slice(0));
     this.totalBytes += size;
   }
 
   async delete(key) {
-    const entry = this.entries.get(key);
-    if (entry) {
-      this.totalBytes -= entry.size;
-      this.entries.delete(key);
+    const meta = this.metaStore.get(key);
+    if (meta) {
+      this.totalBytes -= meta.size;
+      this.metaStore.delete(key);
+      this.dataStore.delete(key);
     }
   }
 
   async clear() {
-    this.entries.clear();
+    this.metaStore.clear();
+    this.dataStore.clear();
     this.totalBytes = 0;
   }
 
   async getAllKeys() {
-    return Array.from(this.entries.keys());
+    return Array.from(this.metaStore.keys());
   }
 
   async getMetadata(key) {
-    const entry = this.entries.get(key);
-    if (!entry) return null;
-    return {
-      key,
-      size: entry.size,
-      lastUsed: entry.lastUsed,
-    };
+    return this.metaStore.get(key) || null;
+  }
+
+  async getAllMetadata() {
+    return Array.from(this.metaStore.values());
   }
 
   async getTotalBytes() {
@@ -85,6 +91,8 @@ export class IndexedDBStorageAdapter {
     this.dbName = dbName;
     this.storeName = storeName;
     this._dbPromise = null;
+    this._totalBytes = 0;
+    this._initialized = false;
   }
 
   async _getDB() {
@@ -94,16 +102,53 @@ export class IndexedDBStorageAdapter {
         reject(new Error('IndexedDB ไม่พร้อมใช้งานในสภาพแวดล้อมนี้'));
         return;
       }
-      const req = indexedDB.open(this.dbName, 1);
-      req.onupgradeneeded = (e) => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(this.storeName)) {
-          const store = db.createObjectStore(this.storeName, { keyPath: 'key' });
-          store.createIndex('lastUsed', 'lastUsed', { unique: false });
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      try {
+        const req = indexedDB.open(this.dbName, 2);
+        req.onupgradeneeded = (e) => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('meta')) {
+            const metaStore = db.createObjectStore('meta', { keyPath: 'key' });
+            metaStore.createIndex('lastUsed', 'lastUsed', { unique: false });
+          }
+          if (!db.objectStoreNames.contains('data')) {
+            db.createObjectStore('data', { keyPath: 'key' });
+          }
+          // ล้าง store เก่าถ้ามีเวอร์ชัน 1
+          if (db.objectStoreNames.contains('tiles')) {
+            db.deleteObjectStore('tiles');
+          }
+        };
+        req.onsuccess = async () => {
+          const db = req.result;
+          // คำนวณ totalBytes เริ่มต้นจาก meta store ครั้งเดียวตอนเปิด DB
+          try {
+            await new Promise((res, rej) => {
+              const tx = db.transaction('meta', 'readonly');
+              const store = tx.objectStore('meta');
+              let sum = 0;
+              const cursorReq = store.openCursor();
+              cursorReq.onsuccess = (ev) => {
+                const cursor = ev.target.result;
+                if (cursor) {
+                  sum += cursor.value.size || 0;
+                  cursor.continue();
+                } else {
+                  this._totalBytes = sum;
+                  this._initialized = true;
+                  res();
+                }
+              };
+              cursorReq.onerror = () => rej(cursorReq.error);
+            });
+          } catch {
+            this._totalBytes = 0;
+          }
+          resolve(db);
+        };
+        req.onerror = () => reject(req.error || new Error('ไม่สามารถเปิด IndexedDB ได้'));
+      } catch (err) {
+        reject(err);
+      }
     });
     return this._dbPromise;
   }
@@ -111,75 +156,124 @@ export class IndexedDBStorageAdapter {
   async get(key) {
     const db = await this._getDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readwrite');
-      const store = tx.objectStore(this.storeName);
-      const req = store.get(key);
-      req.onsuccess = () => {
-        const record = req.result;
-        if (!record) {
-          resolve(null);
-          return;
-        }
-        record.lastUsed = Date.now();
-        store.put(record); // อัปเดต timestamp LRU
-        resolve({
-          data: record.data,
-          etag: record.etag,
-          cacheControl: record.cacheControl,
-        });
+      const tx = db.transaction(['meta', 'data'], 'readwrite');
+      const metaStore = tx.objectStore('meta');
+      const dataStore = tx.objectStore('data');
+
+      let metaRecord = null;
+      let dataRecord = null;
+
+      const metaReq = metaStore.get(key);
+      metaReq.onsuccess = () => {
+        metaRecord = metaReq.result;
+        if (!metaRecord) return;
+        metaRecord.lastUsed = Date.now();
+        metaStore.put(metaRecord);
       };
-      req.onerror = () => reject(req.error);
+
+      const dataReq = dataStore.get(key);
+      dataReq.onsuccess = () => {
+        dataRecord = dataReq.result;
+      };
+
+      tx.oncomplete = () => {
+        if (metaRecord && dataRecord) {
+          resolve({
+            data: dataRecord.data,
+            etag: metaRecord.etag,
+            cacheControl: metaRecord.cacheControl,
+          });
+        } else {
+          resolve(null);
+        }
+      };
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
     });
   }
 
   async set(key, data, metadata = {}) {
     const db = await this._getDB();
+    const size = data.byteLength || 0;
+
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readwrite');
-      const store = tx.objectStore(this.storeName);
-      const size = data.byteLength || 0;
-      const record = {
+      const tx = db.transaction(['meta', 'data'], 'readwrite');
+      const metaStore = tx.objectStore('meta');
+      const dataStore = tx.objectStore('data');
+
+      let oldSize = 0;
+      const oldReq = metaStore.get(key);
+      oldReq.onsuccess = () => {
+        if (oldReq.result) oldSize = oldReq.result.size || 0;
+      };
+
+      metaStore.put({
         key,
-        data,
         size,
         lastUsed: Date.now(),
         etag: metadata.etag,
         cacheControl: metadata.cacheControl,
+      });
+
+      dataStore.put({
+        key,
+        data,
+      });
+
+      tx.oncomplete = () => {
+        this._totalBytes += (size - oldSize);
+        resolve();
       };
-      const req = store.put(record);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
     });
   }
 
   async delete(key) {
     const db = await this._getDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readwrite');
-      const store = tx.objectStore(this.storeName);
-      const req = store.delete(key);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      const tx = db.transaction(['meta', 'data'], 'readwrite');
+      const metaStore = tx.objectStore('meta');
+      const dataStore = tx.objectStore('data');
+
+      let deletedSize = 0;
+      const metaReq = metaStore.get(key);
+      metaReq.onsuccess = () => {
+        if (metaReq.result) deletedSize = metaReq.result.size || 0;
+      };
+
+      metaStore.delete(key);
+      dataStore.delete(key);
+
+      tx.oncomplete = () => {
+        this._totalBytes = Math.max(0, this._totalBytes - deletedSize);
+        resolve();
+      };
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
     });
   }
 
   async clear() {
     const db = await this._getDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readwrite');
-      const store = tx.objectStore(this.storeName);
-      const req = store.clear();
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      const tx = db.transaction(['meta', 'data'], 'readwrite');
+      tx.objectStore('meta').clear();
+      tx.objectStore('data').clear();
+      tx.oncomplete = () => {
+        this._totalBytes = 0;
+        resolve();
+      };
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
     });
   }
 
   async getAllKeys() {
     const db = await this._getDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readonly');
-      const store = tx.objectStore(this.storeName);
-      const req = store.getAllKeys();
+      const tx = db.transaction('meta', 'readonly');
+      const req = tx.objectStore('meta').getAllKeys();
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     });
@@ -188,46 +282,65 @@ export class IndexedDBStorageAdapter {
   async getMetadata(key) {
     const db = await this._getDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readonly');
-      const store = tx.objectStore(this.storeName);
-      const req = store.get(key);
-      req.onsuccess = () => {
-        const r = req.result;
-        if (!r) resolve(null);
-        else resolve({ key: r.key, size: r.size, lastUsed: r.lastUsed });
-      };
+      const tx = db.transaction('meta', 'readonly');
+      const req = tx.objectStore('meta').get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async getAllMetadata() {
+    const db = await this._getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('meta', 'readonly');
+      const req = tx.objectStore('meta').getAll();
+      req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     });
   }
 
   async getTotalBytes() {
-    const db = await this._getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readonly');
-      const store = tx.objectStore(this.storeName);
-      const req = store.openCursor();
-      let total = 0;
-      req.onsuccess = (e) => {
-        const cursor = e.target.result;
-        if (cursor) {
-          total += cursor.value.size || 0;
-          cursor.continue();
-        } else {
-          resolve(total);
-        }
-      };
-      req.onerror = () => reject(req.error);
-    });
+    await this._getDB();
+    return this._totalBytes;
   }
 }
 
 export class TileCache {
   constructor(options = {}) {
     this.maxBytes = options.maxBytes || 50 * 1024 * 1024; // ค่าตั้งต้น 50 MB
-    this.storage = options.storage || (typeof indexedDB !== 'undefined' ? new IndexedDBStorageAdapter() : new MemoryStorageAdapter());
+    this._requestedStorage = options.storage;
+    this.storage = null;
+    this._storageInitPromise = null;
     this.hits = 0;
     this.misses = 0;
     this.evictions = 0;
+    this._writeLock = Promise.resolve();
+  }
+
+  async _getStorage() {
+    if (this.storage) return this.storage;
+    if (this._storageInitPromise) return this._storageInitPromise;
+
+    this._storageInitPromise = (async () => {
+      if (this._requestedStorage) {
+        this.storage = this._requestedStorage;
+        return this.storage;
+      }
+      if (typeof indexedDB !== 'undefined') {
+        try {
+          const idbStorage = new IndexedDBStorageAdapter();
+          await idbStorage._getDB(); // ทดสอบเปิด DB
+          this.storage = idbStorage;
+          return this.storage;
+        } catch (e) {
+          console.warn('ไม่สามารถเปิด IndexedDB ได้ — สลับไปใช้ MemoryStorageAdapter แทน:', e.message);
+        }
+      }
+      this.storage = new MemoryStorageAdapter();
+      return this.storage;
+    })();
+
+    return this._storageInitPromise;
   }
 
   _makeKey(url, offset, length) {
@@ -235,94 +348,109 @@ export class TileCache {
   }
 
   async get(url, offset, length) {
+    const storage = await this._getStorage();
     const key = this._makeKey(url, offset, length);
-    const result = await this.storage.get(key);
-    if (result) {
-      this.hits++;
-      return result;
-    }
+    try {
+      const result = await storage.get(key);
+      if (result) {
+        this.hits++;
+        return result;
+      }
+    } catch {}
     this.misses++;
     return null;
   }
 
   async put(url, offset, length, data, metadata = {}) {
-    const key = this._makeKey(url, offset, length);
     const itemSize = data.byteLength || 0;
-
-    // ถ้าขนาดรายการชิ้นเดียวเกินเพดาน ไม่แคช
     if (itemSize > this.maxBytes) {
       return;
     }
 
-    try {
-      await this._ensureQuota(itemSize);
-      await this.storage.set(key, data, metadata);
-    } catch (err) {
-      if (err.name === 'QuotaExceededError' || /quota/i.test(err.message)) {
-        // จัดการกรณีโควตาเต็ม: บังคับล้างรายการเก่า 30% แล้วลองใหม่
-        await this._pruneLRU(0.3);
-        try {
-          await this.storage.set(key, data, metadata);
-        } catch {
-          // หากยังเต็ม ให้ข้ามการบันทึกโดยไม่ทำให้แอปพลิเคชันพัง
+    // จัดคิวให้ทำงานทีละคำขอ (Serialized Lock) ป้องกัน race condition เมื่อมี tile โหลดพร้อมกัน
+    const runPut = async () => {
+      const storage = await this._getStorage();
+      const key = this._makeKey(url, offset, length);
+
+      try {
+        await this._ensureQuota(storage, itemSize);
+        await storage.set(key, data, metadata);
+      } catch (err) {
+        if (err.name === 'QuotaExceededError' || /quota/i.test(err.message)) {
+          await this._pruneLRU(storage, 0.3);
+          try {
+            await storage.set(key, data, metadata);
+          } catch {}
+        } else {
+          throw err;
         }
-      } else {
-        throw err;
       }
-    }
+    };
+
+    this._writeLock = this._writeLock.then(runPut, runPut);
+    return this._writeLock;
   }
 
-  async _ensureQuota(requiredBytes) {
-    let currentBytes = await this.storage.getTotalBytes();
+  async _ensureQuota(storage, requiredBytes) {
+    let currentBytes = await storage.getTotalBytes();
     if (currentBytes + requiredBytes <= this.maxBytes) {
       return;
     }
 
-    const keys = await this.storage.getAllKeys();
-    const metaList = [];
-    for (const k of keys) {
-      const meta = await this.storage.getMetadata(k);
-      if (meta) metaList.push(meta);
-    }
-
-    // เรียงตามเวลาใช้งานล่าสุดจากเก่าไปใหม่ (LRU)
+    const metaList = await storage.getAllMetadata();
     metaList.sort((a, b) => a.lastUsed - b.lastUsed);
 
     for (const item of metaList) {
       if (currentBytes + requiredBytes <= this.maxBytes) {
         break;
       }
-      await this.storage.delete(item.key);
+      await storage.delete(item.key);
       currentBytes -= item.size;
       this.evictions++;
     }
   }
 
-  async _pruneLRU(fraction = 0.3) {
-    const keys = await this.storage.getAllKeys();
-    const metaList = [];
-    for (const k of keys) {
-      const meta = await this.storage.getMetadata(k);
-      if (meta) metaList.push(meta);
-    }
+  async _pruneLRU(storage, fraction = 0.3) {
+    const metaList = await storage.getAllMetadata();
     metaList.sort((a, b) => a.lastUsed - b.lastUsed);
     const countToDelete = Math.max(1, Math.floor(metaList.length * fraction));
     for (let i = 0; i < countToDelete && i < metaList.length; i++) {
-      await this.storage.delete(metaList[i].key);
+      await storage.delete(metaList[i].key);
       this.evictions++;
     }
   }
 
+  async invalidateUrl(url) {
+    const runInvalidate = async () => {
+      const storage = await this._getStorage();
+      const keys = await storage.getAllKeys();
+      const prefix = `${url}#`;
+      for (const k of keys) {
+        if (k.startsWith(prefix)) {
+          await storage.delete(k);
+        }
+      }
+    };
+    this._writeLock = this._writeLock.then(runInvalidate, runInvalidate);
+    return this._writeLock;
+  }
+
   async clear() {
-    await this.storage.clear();
-    this.hits = 0;
-    this.misses = 0;
-    this.evictions = 0;
+    const runClear = async () => {
+      const storage = await this._getStorage();
+      await storage.clear();
+      this.hits = 0;
+      this.misses = 0;
+      this.evictions = 0;
+    };
+    this._writeLock = this._writeLock.then(runClear, runClear);
+    return this._writeLock;
   }
 
   async getStats() {
-    const totalBytes = await this.storage.getTotalBytes();
-    const keys = await this.storage.getAllKeys();
+    const storage = await this._getStorage();
+    const totalBytes = await storage.getTotalBytes();
+    const keys = await storage.getAllKeys();
     return {
       totalBytes,
       entryCount: keys.length,
@@ -340,6 +468,7 @@ export class CachedSource {
     this.rawSource = typeof url === 'string' ? null : url;
     this.cache = cache;
     this.options = options;
+    this.currentEtag = options.etag || undefined;
   }
 
   getKey() {
@@ -347,38 +476,43 @@ export class CachedSource {
   }
 
   async getBytes(offset, length, signal, etag) {
-    // 1. ตรวจสอบการยกเลิกก่อนทำงาน
     if (signal && signal.aborted) {
       const err = new Error('The operation was aborted');
       err.name = 'AbortError';
       throw err;
     }
 
-    // 2. ค้นหาจากแคชก่อน
+    const expectedEtag = etag || this.currentEtag;
+
+    // 1. ตรวจสอบในแคช
     const cached = await this.cache.get(this.url, offset, length);
     if (cached) {
-      return {
-        data: cached.data,
-        etag: cached.etag,
-        cacheControl: cached.cacheControl,
-      };
+      // ตรวจสอบความสอดคล้องของ ETag/Revision
+      if (!expectedEtag || !cached.etag || cached.etag === expectedEtag) {
+        return {
+          data: cached.data,
+          etag: cached.etag,
+          cacheControl: cached.cacheControl,
+        };
+      }
+      // ถ้า ETag ไม่ตรงกับที่คาดหวัง ให้ถือว่าแคชเก่าไม่ตรงรุ่น
     }
 
-    // 3. ถ้าไม่มีในแคช ดึงจากเครือข่ายหรือแหล่งข้อมูลหลัก
     if (signal && signal.aborted) {
       const err = new Error('The operation was aborted');
       err.name = 'AbortError';
       throw err;
     }
 
+    // 2. ดึงจากเครือข่ายหรือแหล่งข้อมูลหลัก
     let rangeResponse;
     if (this.rawSource) {
-      rangeResponse = await this.rawSource.getBytes(offset, length, signal, etag);
+      rangeResponse = await this.rawSource.getBytes(offset, length, signal, expectedEtag);
     } else {
       const headers = new Headers();
       headers.set('Range', `bytes=${offset}-${offset + length - 1}`);
-      if (etag) {
-        headers.set('If-Match', etag);
+      if (expectedEtag) {
+        headers.set('If-Match', expectedEtag);
       }
 
       const res = await fetch(this.url, {
@@ -398,7 +532,16 @@ export class CachedSource {
       };
     }
 
-    // 4. บันทึกลงแคช (ทำงานเบื้องหลังโดยไม่ขัดขวางการส่งข้อมูลกลับ)
+    // 3. ตรวจสอบว่ามี ETag ใหม่หรือไม่
+    if (rangeResponse && rangeResponse.etag) {
+      if (this.currentEtag && this.currentEtag !== rangeResponse.etag) {
+        // ETag ของ archive เปลี่ยน -> ลบแคชช่วงไบต์เดิมของ URL นี้ที่อาจไม่ตรงรุ่น
+        this.cache.invalidateUrl(this.url).catch(() => {});
+      }
+      this.currentEtag = rangeResponse.etag;
+    }
+
+    // 4. บันทึกลงแคช
     if (rangeResponse && rangeResponse.data) {
       this.cache.put(this.url, offset, length, rangeResponse.data, {
         etag: rangeResponse.etag,

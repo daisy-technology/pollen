@@ -230,7 +230,7 @@ try {
   console.log('ตัวอย่างป้ายชื่อภาษาไทย:', bangkokCheck.sampleThaiLabels);
   console.log(`บันทึกภาพที่ ${bangkokScreenshotPath}`);
 
-  // 3. ตรวจสอบระบบแคชและปุ่มล้างแคช (M3)
+  // 3. ตรวจสอบระบบแคชและสถิติ (M3)
   const cacheStatsBefore = await page.evaluate(async () => {
     return window.__tileCache ? await window.__tileCache.getStats() : null;
   });
@@ -239,7 +239,37 @@ try {
   }
   console.log(`ตรวจสอบระบบแคช: ผ่าน (แคชไทล์สะสมแล้ว ${cacheStatsBefore.entryCount} รายการ, ${(cacheStatsBefore.totalBytes / (1024 * 1024)).toFixed(2)} MB, hits: ${cacheStatsBefore.hits})`);
 
-  // ทดสอบคลิกปุ่มล้างแคช
+  // 4. ทดสอบความทนทานต่อการตัดเน็ต / ออฟไลน์ (M3 Offline Verification)
+  // ตัดการเชื่อมต่อไฟล์ไทล์เครือข่ายทั้งหมด (จำลองออฟไลน์)
+  let offlineBlockedCount = 0;
+  await page.route('**/*.pmtiles', (route) => {
+    offlineBlockedCount++;
+    route.abort('failed');
+  });
+
+  // บังคับ reload หน้าขณะออฟไลน์ เพื่อทดสอบการบูตและการเรนเดอร์จาก IndexedDB ล้วน
+  await page.reload({ waitUntil: 'load' });
+  try {
+    await page.waitForFunction(() => window.__mapReady === true, null, { timeout: 60000 });
+  } catch {
+    throw new Error('ข้อ 9 ผิดพลาด: window.__mapReady ไม่เป็น true ในโหมดออฟไลน์หลังจาก reload');
+  }
+
+  const offlineFeatures = await page.evaluate(() => {
+    const map = window.__map;
+    return map ? map.queryRenderedFeatures().length : 0;
+  });
+  if (offlineFeatures <= 0) {
+    throw new Error('ข้อ 9 ผิดพลาด: เมื่อออฟไลน์และ reload หน้า ไม่สามารถแสดงผลข้อมูลจากแคชได้');
+  }
+  const offlineScreenshotPath = path.resolve(resultsDir, 'offline.png');
+  await canvas.screenshot({ path: offlineScreenshotPath });
+  console.log(`ตรวจสอบโหมดออฟไลน์ (reload จาก IndexedDB): ผ่าน (ยังคงเรนเดอร์ได้ ${offlineFeatures} features จากแคช, บันทึกภาพ ${offlineScreenshotPath})`);
+
+  // ปลดบล็อกเครือข่ายสำหรับขั้นตอนถัดไป
+  await page.unroute('**/*.pmtiles');
+
+  // 5. ทดสอบการล้างแคชผ่าน UI (Clear Cache)
   const clearCacheBtn = page.locator('#clear-cache-btn');
   await clearCacheBtn.waitFor({ state: 'visible', timeout: 5000 });
   await clearCacheBtn.click();
@@ -257,28 +287,6 @@ try {
     throw new Error(`ข้อ 8 ผิดพลาด: แคชไม่ได้ถูกล้างเป็น 0 ไบต์ (พบ: ${cacheStatsAfter?.totalBytes})`);
   }
   console.log('ตรวจสอบปุ่มล้างแคช: ผ่าน (ขนาดแคชรีเซ็ตเป็น 0 ไบต์สำเร็จ)');
-
-  // 4. ทดสอบความทนทานต่อการตัดเน็ต / ออฟไลน์ (M3 Offline Verification)
-  await page.locator('#overview-btn').click();
-  await page.waitForTimeout(2000);
-
-  // ตัดการเชื่อมต่อไฟล์ไทล์เครือข่ายทั้งหมด (จำลองออฟไลน์)
-  let offlineBlockedCount = 0;
-  await page.route('**/*.pmtiles', (route) => {
-    offlineBlockedCount++;
-    route.abort('failed');
-  });
-
-  const offlineFeatures = await page.evaluate(() => {
-    const map = window.__map;
-    return map ? map.queryRenderedFeatures().length : 0;
-  });
-  if (offlineFeatures <= 0) {
-    throw new Error('ข้อ 9 ผิดพลาด: เมื่อออฟไลน์ ไม่สามารถแสดงผลข้อมูลจากแคชได้');
-  }
-  const offlineScreenshotPath = path.resolve(resultsDir, 'offline.png');
-  await canvas.screenshot({ path: offlineScreenshotPath });
-  console.log(`ตรวจสอบโหมดออฟไลน์: ผ่าน (ยังคงเรนเดอร์ได้ ${offlineFeatures} features จากแคช, บันทึกภาพ ${offlineScreenshotPath})`);
 
   console.log('ผ่านการทดสอบ smoke test ทั้งหมดสำเร็จ');
 } catch (err) {

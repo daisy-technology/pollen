@@ -14,6 +14,8 @@ export interface CacheEntryMetadata {
   key: string;
   size: number;
   lastUsed: number;
+  etag?: string;
+  cacheControl?: string;
 }
 
 export interface CacheStats {
@@ -32,6 +34,7 @@ export interface StorageAdapter {
   clear(): Promise<void>;
   getAllKeys(): Promise<string[]>;
   getMetadata(key: string): Promise<CacheEntryMetadata | null>;
+  getAllMetadata(): Promise<CacheEntryMetadata[]>;
   getTotalBytes(): Promise<number>;
 }
 
@@ -43,6 +46,7 @@ export class MemoryStorageAdapter implements StorageAdapter {
   clear(): Promise<void>;
   getAllKeys(): Promise<string[]>;
   getMetadata(key: string): Promise<CacheEntryMetadata | null>;
+  getAllMetadata(): Promise<CacheEntryMetadata[]>;
   getTotalBytes(): Promise<number>;
 }
 
@@ -54,6 +58,7 @@ export class IndexedDBStorageAdapter implements StorageAdapter {
   clear(): Promise<void>;
   getAllKeys(): Promise<string[]>;
   getMetadata(key: string): Promise<CacheEntryMetadata | null>;
+  getAllMetadata(): Promise<CacheEntryMetadata[]>;
   getTotalBytes(): Promise<number>;
 }
 
@@ -64,13 +69,14 @@ export interface TileCacheOptions {
 
 export class TileCache {
   maxBytes: number;
-  storage: StorageAdapter;
+  storage: StorageAdapter | null;
   hits: number;
   misses: number;
   evictions: number;
   constructor(options?: TileCacheOptions);
   get(url: string, offset: number, length: number): Promise<RangeResponse | null>;
   put(url: string, offset: number, length: number, data: ArrayBuffer, metadata?: RangeMetadata): Promise<void>;
+  invalidateUrl(url: string): Promise<void>;
   clear(): Promise<void>;
   getStats(): Promise<CacheStats>;
 }
@@ -81,7 +87,7 @@ export interface Source {
 }
 
 export class CachedSource implements Source {
-  constructor(url: string | Source, cache: TileCache, options?: Record<string, unknown>);
+  constructor(url: string | Source, cache: TileCache, options?: { etag?: string });
   getKey(): string;
   getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse>;
 }

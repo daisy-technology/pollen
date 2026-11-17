@@ -70,9 +70,31 @@ async function runTests() {
     console.log('   ผ่าน: LRU Eviction ขับรายการเก่าออกตามเพดานที่กำหนด');
   }
 
-  // 3. ทดสอบกรณีเกิด QuotaExceededError จำลอง
+  // 3. ทดสอบการเขียนแบบ Concurrent (Serialized Queue ป้องกัน Quota Overrun)
   {
-    console.log('3. ทดสอบการจัดการ QuotaExceededError จำลอง...');
+    console.log('3. ทดสอบการเขียนแบบ Concurrent ป้องกัน Quota Overrun...');
+    const storage = new MemoryStorageAdapter();
+    // จำกัดเพดานแคชไว้ที่ 25 ไบต์
+    const cache = new TileCache({ maxBytes: 25, storage });
+
+    const url = 'http://localhost/concurrent.pmtiles';
+    // ส่ง 10 คำขอพร้อมกัน ขนาดชิ้นละ 10 ไบต์ (รวม 100 ไบต์)
+    const promises = [];
+    for (let i = 0; i < 10; i++) {
+      const data = new Uint8Array(10).fill(i).buffer;
+      promises.push(cache.put(url, i * 10, 10, data));
+    }
+    await Promise.all(promises);
+
+    const stats = await cache.getStats();
+    assert.ok(stats.totalBytes <= 25, `ขนาดรวม (${stats.totalBytes}) ต้องไม่เกินเพดาน 25 ไบต์`);
+    assert.ok(stats.evictions >= 7, `ต้องมีการ evict รายการเก่าออกอย่างน้อย 7 ครั้ง (พบ: ${stats.evictions})`);
+    console.log(`   ผ่าน: การเขียน 10 รายการพร้อมกันถูก serialize และขนาดสุดท้าย (${stats.totalBytes} B) ไม่เกินเพดาน`);
+  }
+
+  // 4. ทดสอบกรณีเกิด QuotaExceededError จำลอง
+  {
+    console.log('4. ทดสอบการจัดการ QuotaExceededError จำลอง...');
     const storage = new MemoryStorageAdapter({ simulateQuotaError: true });
     const cache = new TileCache({ maxBytes: 100, storage });
 
@@ -84,13 +106,12 @@ async function runTests() {
     console.log('   ผ่าน: QuotaExceededError ถูกดักจับและจัดการอย่างนุ่มนวล');
   }
 
-  // 4. ทดสอบการยกเลิกคำขอผ่าน AbortSignal
+  // 5. ทดสอบการยกเลิกคำขอผ่าน AbortSignal
   {
-    console.log('4. ทดสอบการยกเลิกคำขอผ่าน AbortSignal...');
+    console.log('5. ทดสอบการยกเลิกคำขอผ่าน AbortSignal...');
     const storage = new MemoryStorageAdapter();
     const cache = new TileCache({ maxBytes: 1000, storage });
 
-    // จำลอง mock raw source ที่รองรับ signal
     const mockSource = {
       getKey: () => 'http://localhost/mock.pmtiles',
       getBytes: async (offset, length, signal) => {
@@ -99,7 +120,6 @@ async function runTests() {
           err.name = 'AbortError';
           throw err;
         }
-        // จำลองเวลาหน่วง
         await new Promise((resolve, reject) => {
           const timer = setTimeout(resolve, 50);
           if (signal) {
@@ -117,7 +137,6 @@ async function runTests() {
 
     const cachedSource = new CachedSource(mockSource, cache);
 
-    // กรณี abort ก่อนเริ่ม
     const preAborted = new AbortController();
     preAborted.abort();
     let preAbortedCaught = false;
@@ -130,7 +149,6 @@ async function runTests() {
     }
     assert.strictEqual(preAbortedCaught, true, 'ต้องโยน AbortError เมื่อ signal ถูก abort ก่อนเริ่ม');
 
-    // กรณี abort ระหว่างดึงข้อมูล
     const midAbort = new AbortController();
     setTimeout(() => midAbort.abort(), 10);
     let midAbortedCaught = false;
@@ -145,9 +163,41 @@ async function runTests() {
     console.log('   ผ่าน: AbortSignal ยกเลิกการทำงานได้สมบูรณ์ทั้งก่อนและระหว่างทำ');
   }
 
-  // 5. ทดสอบการล้างแคช (Clear) และการคืนค่าสถิติ
+  // 6. ทดสอบการตรวจสอบ ETag และ Invalidation
   {
-    console.log('5. ทดสอบการล้างแคชและการคำนวณสถิติ...');
+    console.log('6. ทดสอบการตรวจสอบ ETag และ Invalidation...');
+    const storage = new MemoryStorageAdapter();
+    const cache = new TileCache({ maxBytes: 1000, storage });
+    const url = 'http://localhost/etag.pmtiles';
+
+    await cache.put(url, 0, 10, new Uint8Array(10).buffer, { etag: 'v1' });
+
+    let fetchedV2 = false;
+    const mockSource = {
+      getKey: () => url,
+      getBytes: async (offset, length, signal, etag) => {
+        fetchedV2 = true;
+        return { data: new Uint8Array(length).fill(9).buffer, etag: 'v2' };
+      },
+    };
+
+    const cachedSource = new CachedSource(mockSource, cache, { etag: 'v1' });
+
+    // ขอด้วย etag: v1 -> hit
+    const resV1 = await cachedSource.getBytes(0, 10, null, 'v1');
+    assert.strictEqual(resV1.etag, 'v1', 'ได้แคช v1');
+    assert.strictEqual(fetchedV2, false, 'ไม่ดึงเครือข่าย');
+
+    // ขอด้วย etag: v2 -> mismatch -> ต้องดึงจาก mockSource
+    const resV2 = await cachedSource.getBytes(0, 10, null, 'v2');
+    assert.strictEqual(resV2.etag, 'v2', 'ได้ข้อมูลใหม่ v2');
+    assert.strictEqual(fetchedV2, true, 'ต้องดึงจาก source ใหม่เมื่อ etag เปลี่ยน');
+    console.log('   ผ่าน: ตรวจสอบและสลับ ETag ได้ถูกต้อง');
+  }
+
+  // 7. ทดสอบการล้างแคช (Clear) และการคืนค่าสถิติ
+  {
+    console.log('7. ทดสอบการล้างแคชและการคำนวณสถิติ...');
     const storage = new MemoryStorageAdapter();
     const cache = new TileCache({ maxBytes: 1000, storage });
     const url = 'http://localhost/clear.pmtiles';
@@ -168,7 +218,7 @@ async function runTests() {
     console.log('   ผ่าน: ล้างแคชและรีเซ็ตสถิติเรียบร้อย');
   }
 
-  console.log('--- ผ่านการทดสอบ pollen-cache ทั้งหมด 5/5 ข้อเรียบร้อย ---');
+  console.log('--- ผ่านการทดสอบ pollen-cache ทั้งหมด 7/7 ข้อเรียบร้อย ---');
 }
 
 runTests().catch((err) => {
