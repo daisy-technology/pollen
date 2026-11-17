@@ -82,13 +82,22 @@ export class TileCache {
   getStats(): Promise<CacheStats>;
 }
 
+export class EtagMismatch extends Error {
+  constructor(message?: string);
+}
+
 export interface Source {
   getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse>;
   getKey(): string;
 }
 
+export interface CachedSourceOptions {
+  etag?: string;
+  EtagMismatchClass?: new (message?: string) => Error;
+}
+
 export class CachedSource implements Source {
-  constructor(url: string | Source, cache: TileCache, options?: { etag?: string });
+  constructor(url: string | Source, cache: TileCache, options?: CachedSourceOptions);
   getKey(): string;
   getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse>;
 }

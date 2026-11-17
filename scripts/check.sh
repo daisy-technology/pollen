@@ -36,6 +36,20 @@ check_rust() {
 }
 
 run_setup() {
+  echo "กำลังตรวจ prerequisites (Node, npm, Cargo)..."
+  for bin in node npm; do
+    if ! command -v "${bin}" >/dev/null 2>&1; then
+      echo "ข้อผิดพลาด: ไม่พบคำสั่ง ${bin} ในระบบ (ต้องใช้ Node 22+)" >&2
+      exit 1
+    fi
+  done
+  if ! command -v cargo >/dev/null 2>&1 && [ -d "${HOME}/.cargo/bin" ]; then
+    export PATH="${HOME}/.cargo/bin:${PATH}"
+  fi
+  if ! command -v cargo >/dev/null 2>&1; then
+    echo "ข้อผิดพลาด: ไม่พบคำสั่ง cargo ในระบบ (ต้องใช้ Rust stable 1.88+)" >&2
+    exit 1
+  fi
   echo "กำลังติดตั้ง dependency ของ apps/web ตาม lockfile..."
   (cd "${WEB_DIR}" && npm ci)
   echo "ติดตั้ง dependency เรียบร้อย"
@@ -119,6 +133,7 @@ case "${cmd}" in
   all)
     run_build
     run_test
+    run_bench
     ;;
   *)
     echo "คำสั่งย่อยไม่ถูกต้อง: ${cmd} (เลือกได้: setup, dev, build, test, web, bench, slim, compare, all)" >&2
