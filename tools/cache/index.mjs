@@ -172,10 +172,10 @@ export class IndexedDBStorageAdapter {
                       summaryStore.put({ id: 'totalBytes', value: sum });
                     }
                   };
-                  cursorReq.onerror = () => rej(cursorReq.error);
+                  cursorReq.onerror = () => rej(cursorReq.error || new Error('Cursor request failed'));
                 }
               };
-              summaryReq.onerror = () => rej(summaryReq.error);
+              summaryReq.onerror = () => rej(summaryReq.error || new Error('Summary request failed'));
 
               tx.oncomplete = () => {
                 if (typeof foundTotal === 'number') {
@@ -186,7 +186,7 @@ export class IndexedDBStorageAdapter {
                 this._initialized = true;
                 res();
               };
-              tx.onerror = () => rej(tx.error);
+              tx.onerror = () => rej(tx.error || new Error('Summary transaction failed'));
               tx.onabort = () => rej(tx.error || new Error('Summary transaction aborted'));
             });
           } catch (err) {
@@ -195,7 +195,7 @@ export class IndexedDBStorageAdapter {
               db.close();
             } catch {}
             this._dbPromise = null;
-            reject(err);
+            reject(err || new Error('Summary initialization error'));
             return;
           }
           resolve(db);
@@ -206,7 +206,7 @@ export class IndexedDBStorageAdapter {
           reject(req.error || new Error('ไม่สามารถเปิด IndexedDB ได้'));
         };
       } catch (err) {
-        reject(err);
+        reject(err || new Error('IndexedDB initialization failed'));
       }
     });
     return this._dbPromise;
@@ -246,8 +246,8 @@ export class IndexedDBStorageAdapter {
           resolve(null);
         }
       };
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+      tx.onerror = () => reject(tx.error || new Error('Get transaction error'));
+      tx.onabort = () => reject(tx.error || new Error('Get transaction aborted'));
     });
   }
 
@@ -277,9 +277,9 @@ export class IndexedDBStorageAdapter {
       };
 
       summaryReq.onsuccess = onReadDone;
-      summaryReq.onerror = () => reject(summaryReq.error);
+      summaryReq.onerror = () => reject(summaryReq.error || new Error('Summary read error'));
       oldReq.onsuccess = onReadDone;
-      oldReq.onerror = () => reject(oldReq.error);
+      oldReq.onerror = () => reject(oldReq.error || new Error('Meta read error'));
 
       metaStore.put({
         key,
@@ -300,8 +300,8 @@ export class IndexedDBStorageAdapter {
         }
         resolve();
       };
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+      tx.onerror = () => reject(tx.error || new Error('Set transaction error'));
+      tx.onabort = () => reject(tx.error || new Error('Set transaction aborted'));
     });
   }
 
@@ -329,9 +329,9 @@ export class IndexedDBStorageAdapter {
       };
 
       summaryReq.onsuccess = onReadDone;
-      summaryReq.onerror = () => reject(summaryReq.error);
+      summaryReq.onerror = () => reject(summaryReq.error || new Error('Summary read error'));
       oldReq.onsuccess = onReadDone;
-      oldReq.onerror = () => reject(oldReq.error);
+      oldReq.onerror = () => reject(oldReq.error || new Error('Meta read error'));
 
       metaStore.delete(key);
       dataStore.delete(key);
@@ -342,8 +342,8 @@ export class IndexedDBStorageAdapter {
         }
         resolve();
       };
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+      tx.onerror = () => reject(tx.error || new Error('Delete transaction error'));
+      tx.onabort = () => reject(tx.error || new Error('Delete transaction aborted'));
     });
   }
 
@@ -358,8 +358,8 @@ export class IndexedDBStorageAdapter {
         this._totalBytes = 0;
         resolve();
       };
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+      tx.onerror = () => reject(tx.error || new Error('Clear transaction error'));
+      tx.onabort = () => reject(tx.error || new Error('Clear transaction aborted'));
     });
   }
 
@@ -440,7 +440,8 @@ export class TileCache {
           this.storage = idbStorage;
           return this.storage;
         } catch (e) {
-          console.warn('ไม่สามารถเปิด IndexedDB ได้ — สลับไปใช้ MemoryStorageAdapter แทน:', e.message);
+          const msg = e && e.message ? e.message : String(e || 'Unknown error');
+          console.warn('ไม่สามารถเปิด IndexedDB ได้ — สลับไปใช้ MemoryStorageAdapter แทน:', msg);
         }
       }
       this.storage = new MemoryStorageAdapter();
