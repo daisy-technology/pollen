@@ -1,5 +1,6 @@
 import { createServer } from 'vite';
-import { chromium } from 'playwright-core';
+import * as playwright from 'playwright-core';
+import { launchBrowser } from '../../../tools/browser/index.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -43,10 +44,9 @@ try {
   const baseUrl = `http://localhost:${port}`;
   console.log(`เปิด Vite server ที่ ${baseUrl}`);
 
-  browser = await chromium.launch({
-    channel: 'chrome',
-    headless: true,
-  });
+  const launched = await launchBrowser(playwright, { headless: true });
+  browser = launched.browser;
+  console.log(`browser: ${launched.label} ${browser.version()}`);
 
   const page = await browser.newPage({
     viewport: { width: 1280, height: 720 },

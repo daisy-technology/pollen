@@ -55,6 +55,10 @@ run_setup() {
   echo "ติดตั้ง dependency เรียบร้อย"
   echo "กำลังดึง asset ของแผนที่ (glyphs และ sprites)..."
   (cd "${ROOT_DIR}" && bash scripts/fetch-assets.sh)
+  if git -C "${ROOT_DIR}" rev-parse --git-dir >/dev/null 2>&1; then
+    git -C "${ROOT_DIR}" config core.hooksPath .githooks
+    echo "ตั้ง git config core.hooksPath=.githooks แล้ว: ก่อน push ทุกครั้งจะรัน bash scripts/check.sh test (ข้ามได้ด้วย git push --no-verify)"
+  fi
 }
 
 run_dev() {
@@ -73,6 +77,8 @@ run_test() {
   check_rust "test"
   echo "กำลังรันการทดสอบตรรกะ cache (tools/cache)..."
   (cd "${ROOT_DIR}" && node tools/cache/test.mjs)
+  echo "กำลังรันการทดสอบตัวเลือก browser (tools/browser)..."
+  (cd "${ROOT_DIR}" && node tools/browser/test.mjs)
   echo "กำลังรัน typecheck สำหรับ apps/web..."
   (cd "${WEB_DIR}" && npm run typecheck)
   echo "กำลังรัน smoke test สำหรับ apps/web..."

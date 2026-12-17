@@ -104,7 +104,7 @@ printf 'กำลังดาวน์โหลดเฉพาะ fontstack แ�
 curl --fail --silent --show-error -Z --parallel-max 32 --config "${CURL_CONFIG}"
 
 # ตรวจสอบขนาดรวมว่าไม่เกิน 300 MB และคำนวณผลรวม byte จริงของทุกไฟล์
-TOTAL_BYTES=$(find "${TARGET_ASSETS}" -type f -printf '%s\n' | awk '{sum += $1} END {print sum}')
+TOTAL_BYTES=$(find "${TARGET_ASSETS}" -type f -exec cat {} + | wc -c | tr -d '[:space:]')
 if (( TOTAL_BYTES > LIMIT_BYTES )); then
   fail "ขนาด asset รวมเกินขีดจำกัด 300 MB (ขนาดจริง: ${TOTAL_BYTES} bytes)"
 fi
