@@ -20,9 +20,31 @@ Steps:
 2. Branch from the latest `develop`: `git switch -c feat/12-route-preview origin/develop`
 3. Write commits as [Conventional Commits](https://www.conventionalcommits.org/), e.g. `feat(web): ...`, `fix(cache): ...`
 4. Open a PR into `develop` with `Closes #12` in the body. GitHub closes the issue when the work reaches `main`.
-5. When a release is ready, open a PR from `develop` into `main`.
+5. When a release is ready, open a PR from `develop` into `main` titled `release: <short summary>`. The PR title becomes the commit title on `main`.
+6. Always merge with `bash scripts/merge-pr.sh <PR number>` (see the next section).
 
 Changes reach `main` and `develop` only through PRs: no direct pushes, no force-pushes, no deleting them. This is a team agreement, not enforced by GitHub, because branch protection isn't available for private repos on the free plan. Delete work branches after they merge.
+
+## How to merge
+
+| PR | Method | Result |
+|---|---|---|
+| Work branch → `develop` | Rebase merge | The work's commits land on `develop` one by one, history stays linear, and the work branch is deleted |
+| `develop` → `main` | Squash merge | One release is one commit on `main` |
+
+Merge commits are turned off for the repo, leaving squash and rebase. GitHub can't set the method per branch here (that needs rulesets, which the free plan doesn't include), so `scripts/merge-pr.sh` picks the method from the target branch and refuses a PR into `main` that doesn't come from `develop`. Try it first with `--dry-run`.
+
+After a squash into `main`, `develop` and `main` have different histories. Left alone, the next release PR would drag old commits along and conflict. So the script moves `develop` to `main` right away (the one force-push allowed on `develop`), and only when both branches have identical files, so no work is lost.
+
+While a release PR is open, don't merge anything into `develop`. If it happens anyway, the script stops without touching `develop`; move the extra work onto `main` yourself:
+
+```bash
+git fetch origin
+release_head=$(gh pr view <release PR number> --json headRefOid -q .headRefOid)
+git switch develop && git reset --hard origin/develop
+git rebase --onto origin/main "$release_head"
+git push --force-with-lease origin develop
+```
 
 ## Local gate
 
