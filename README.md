@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0078a8)](LICENSE) ![Node 22+](https://img.shields.io/badge/node-22%2B-1F2A33) ![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-1F2A33) ![Map data: ODbL](https://img.shields.io/badge/map%20data-ODbL-F2B705)
 
-English · [ภาษาไทย](README.th.md) · **[Use-case showcase](https://daisy-technology.github.io/pollen/)**
+English · [ภาษาไทย](README.th.md) · **[Live map and use cases](https://daisy-technology.github.io/pollen/)**
 
 A world map from OpenStreetMap that opens fast, works offline and fits in under 100 MB.
 

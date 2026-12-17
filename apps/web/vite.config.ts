@@ -89,6 +89,7 @@ function serveStaticFile(filePath: string, req: any, res: any) {
 }
 
 export default defineConfig({
+  base: './',
   resolve: {
     alias: {
       'pollen-cache': path.resolve(repoRoot, 'tools/cache/index.mjs'),

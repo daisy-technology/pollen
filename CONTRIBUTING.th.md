@@ -48,7 +48,7 @@ git push --force-with-lease origin develop
 
 ## หน้าเว็บโชว์เคส
 
-หน้า <https://daisy-technology.github.io/pollen/> อยู่ใน `site/` เป็น HTML ไฟล์เดียวกับรูป ไม่ต้อง build แก้ผ่าน PR ตามปกติ แล้วค่อย publish จาก `develop` หรือ `main` ที่อัปเดตแล้ว
+หน้า <https://daisy-technology.github.io/pollen/> อยู่ใน `site/` เป็น HTML ไฟล์เดียวกับรูป ไม่ต้อง build ส่วนแผนที่สดที่ฝังอยู่ในหน้าคือแอปตัวจริง script จะ build `apps/web` แล้วส่งขึ้นไปพร้อม `data/world.pmtiles`, `data/region.pmtiles` และ glyph กับ sprite ใต้ `demo/` (รวมราว 100 MB และ GitHub ไม่รับไฟล์เดี่ยวที่เกิน 100 MB) แก้ผ่าน PR ตามปกติ แล้วค่อย publish จาก `develop` หรือ `main` ที่อัปเดตแล้ว
 
 ```bash
 bash scripts/publish-site.sh --dry-run
