@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0078a8)](LICENSE) ![Node 22+](https://img.shields.io/badge/node-22%2B-1F2A33) ![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-1F2A33) ![Map data: ODbL](https://img.shields.io/badge/map%20data-ODbL-F2B705)
 
-[English](README.md) · ภาษาไทย
+[English](README.md) · ภาษาไทย · **[หน้าโชว์เคส](https://daisy-technology.github.io/pollen/)**
 
 แผนที่โลกจาก OpenStreetMap เปิดเร็ว ใช้ได้ตอนออฟไลน์ และกินพื้นที่ไม่ถึง 100 MB
 
@@ -108,7 +108,8 @@ crates/pollen-cli/   stats, layers และ slim สำหรับ PMTiles
 tools/cache/         pollen-cache: แคชไทล์ออฟไลน์ (IndexedDB หรือ memory)
 tools/browser/       เลือก browser สำหรับทดสอบ
 tools/perf/          bench และเทียบภาพ
-scripts/             fetch, check, merge-pr
+scripts/             fetch, check, merge-pr, publish-site
+site/                หน้าโชว์เคสบน GitHub Pages
 data/                ไฟล์แผนที่ (ไม่ขึ้น git) และบันทึกที่มา
 docs/                แผน ผลวัด และคู่มือ
 ```
