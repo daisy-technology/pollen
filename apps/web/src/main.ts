@@ -1,6 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol, PMTiles, EtagMismatch } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import { TileCache, CachedSource } from 'pollen-cache';
@@ -19,6 +20,7 @@ window.__mapReady = false;
 window.__mapErrors = [];
 
 const protocol = new Protocol();
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 maplibregl.addProtocol('pmtiles', protocol.tile);
 
 // ระบบแคชข้อมูลไทล์และช่วงไบต์ พร้อมเพดาน 100 MB
@@ -27,8 +29,10 @@ const tileCache = new TileCache({
 });
 window.__tileCache = tileCache;
 
+const appUrl = (relativePath: string): string => new URL(relativePath, document.baseURI).href;
+
 async function checkPMTilesAvailable(url: string, cache?: TileCache): Promise<{ exists: boolean; valid: boolean; size?: number }> {
-  const fullUrl = url.startsWith('http') ? url : `${window.location.origin}${url}`;
+  const fullUrl = url.startsWith('http') ? url : appUrl(url);
 
   const isValidPMTiles = (buf: ArrayBuffer): boolean => {
     if (buf.byteLength < 127) return false;
@@ -119,18 +123,18 @@ async function initMap() {
   let worldStatus: { exists: boolean; valid: boolean; size?: number } = { exists: false, valid: false };
 
   // ลงทะเบียน CachedSource ให้กับ protocol ตั้งแต่เริ่มต้น เพื่อให้พร้อมตอบสนองแม้จะออฟไลน์
-  const worldUrl = `${window.location.origin}/world.pmtiles`;
+  const worldUrl = appUrl('world.pmtiles');
   const worldSource = new CachedSource(worldUrl, tileCache, { EtagMismatchClass: EtagMismatch });
   const worldPMTiles = new PMTiles(worldSource);
   protocol.add(worldPMTiles);
 
-  const regionUrl = `${window.location.origin}/region.pmtiles`;
+  const regionUrl = appUrl('region.pmtiles');
   const regionSource = new CachedSource(regionUrl, tileCache, { EtagMismatchClass: EtagMismatch });
   const regionPMTiles = new PMTiles(regionSource);
   protocol.add(regionPMTiles);
 
-  worldStatus = await checkPMTilesAvailable('/world.pmtiles', tileCache);
-  regionStatus = await checkPMTilesAvailable('/region.pmtiles', tileCache);
+  worldStatus = await checkPMTilesAvailable('world.pmtiles', tileCache);
+  regionStatus = await checkPMTilesAvailable('region.pmtiles', tileCache);
 
   const worldSizeText = worldStatus.exists && typeof worldStatus.size === 'number'
     ? `${(worldStatus.size / (1024 * 1024)).toFixed(1)} MB`
@@ -214,7 +218,7 @@ async function initMap() {
   const sources: maplibregl.StyleSpecification['sources'] = {
     world: {
       type: 'vector',
-      url: `pmtiles://${window.location.origin}/world.pmtiles`,
+      url: `pmtiles://${appUrl('world.pmtiles')}`,
       attribution:
         '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>',
     },
@@ -225,7 +229,7 @@ async function initMap() {
   if (regionAvailable) {
     sources.region = {
       type: 'vector',
-      url: `pmtiles://${window.location.origin}/region.pmtiles`,
+      url: `pmtiles://${appUrl('region.pmtiles')}`,
     };
 
     const regionRawLayers = layers('region', flavor, { lang: 'th' });
@@ -244,8 +248,8 @@ async function initMap() {
     version: 8,
     sources,
     layers: allLayers,
-    glyphs: `${window.location.origin}/assets/fonts/{fontstack}/{range}.pbf`,
-    sprite: `${window.location.origin}/assets/sprites/v4/light`,
+    glyphs: `${appUrl('assets/fonts/')}{fontstack}/{range}.pbf`,
+    sprite: appUrl('assets/sprites/v4/light'),
   };
 
   const initialCenter: [number, number] = [0, 0];
@@ -262,6 +266,7 @@ async function initMap() {
     maxZoom: 18,
     attributionControl: false,
     ...(isCompare ? { fadeDuration: 0 } : {}),
+    cooperativeGestures: new URLSearchParams(window.location.search).has('embed'),
   });
 
   window.__map = map;

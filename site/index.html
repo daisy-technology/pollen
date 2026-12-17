@@ -59,6 +59,8 @@ nav a:hover { color: var(--blue); }
 figure { margin: 0; }
 .shot { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--mist); }
 .shot img { display: block; width: 100%; height: auto; }
+.live-map { aspect-ratio: 16 / 9; }
+.live-map iframe { display: block; width: 100%; height: 100%; border: 0; }
 figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; }
 
 .hero-top { display: grid; grid-template-columns: 1.2fr 1fr; gap: 56px; align-items: center; margin-bottom: 40px; }
@@ -101,6 +103,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: s
   nav ul { gap: 12px; }
   nav li.opt { display: none; }
   .hero-top { grid-template-columns: 1fr; gap: 28px; }
+  .live-map { aspect-ratio: 4 / 5; }
   .num { font-size: 48px; }
   .case { padding: 44px 0; }
   table { font-size: 13px; }
@@ -144,8 +147,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: s
     </div>
     </div>
     <figure>
-      <div class="shot"><img src="img/bangkok.jpg" width="1280" height="720" alt="pollen showing central Bangkok at street level, with place names in Thai and English and the Chao Phraya river through the middle"></div>
-      <figcaption>Central Bangkok, from a 45 MB region file.</figcaption>
+      <div class="shot live-map"><iframe src="demo/?embed" title="Live pollen map: world overview, with Bangkok in full detail"></iframe></div>
+      <figcaption><strong>Live.</strong> This is the real app reading the same two files from GitHub Pages. Press <span lang="th">กรุงเทพฯ</span> to fly to Bangkok, <span lang="th">ภาพรวม</span> for the world. Drag with two fingers, or Ctrl + scroll to zoom. <a href="demo/">Open full screen</a></figcaption>
     </figure>
   </div>
 
@@ -158,7 +161,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: s
         <div class="case-text">
           <span class="num">01</span>
           <h3>A world map that keeps working offline</h3>
-          <p>Tiles you've viewed are kept in IndexedDB, up to 100&nbsp;MB. When the network drops, the map reloads from the cache. The smoke test checks this on every run by blocking the map files and reloading.</p>
+          <p>Tiles you've viewed are kept in IndexedDB, up to 100&nbsp;MB. When the network drops, the map draws from the cache. The smoke test checks this on every run by blocking the map files and reloading.</p>
+          <p>Try it on the live map above: fly to Bangkok, look around, then switch off your network. The places you've seen keep drawing.</p>
           <div class="cmd"><pre><code>bash scripts/check.sh dev</code></pre><button type="button" aria-label="Copy command">Copy</button></div>
         </div>
         <figure>
@@ -171,7 +175,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: s
         <div class="case-text">
           <span class="num">02</span>
           <h3>Full detail for any area you choose</h3>
-          <p>Cut any bounding box out of the latest Protomaps planet build. Only the byte ranges you need are downloaded, never the whole planet. Chiang Mai's old city took about 20&nbsp;s and came to 2.9&nbsp;MB.</p>
+          <p>The live map ships Bangkok as its detailed area. Cut any bounding box out of the latest Protomaps planet build. Only the byte ranges you need are downloaded, never the whole planet. Chiang Mai's old city took about 20&nbsp;s and came to 2.9&nbsp;MB.</p>
           <div class="cmd"><pre><code>OUTPUT_NAME=chiangmai BBOX=98.90,18.70,99.05,18.85 \
   MAXZOOM=14 bash scripts/fetch-region.sh
 POLLEN_REGION_FILE=data/chiangmai.pmtiles \
