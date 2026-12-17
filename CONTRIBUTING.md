@@ -20,9 +20,31 @@
 2. แตก branch จาก `develop` ล่าสุด `git switch -c feat/12-route-preview origin/develop`
 3. commit ตาม [Conventional Commits](https://www.conventionalcommits.org/) เช่น `feat(web): ...`, `fix(cache): ...`
 4. เปิด PR เข้า `develop` พร้อมเขียน `Closes #12` ในเนื้อ PR · GitHub ปิด issue ให้ตอนงานไปถึง `main`
-5. พอพร้อมออก release ค่อยเปิด PR จาก `develop` เข้า `main`
+5. พอพร้อมออก release ค่อยเปิด PR จาก `develop` เข้า `main` ตั้งชื่อ PR เป็น `release: <สรุปสั้น ๆ>` เพราะชื่อ PR จะเป็นชื่อ commit บน `main`
+6. merge ด้วย `bash scripts/merge-pr.sh <เลข PR>` เสมอ (ดูหัวข้อถัดไป)
 
 ห้าม push ตรงเข้า `main` กับ `develop` ห้าม force push และห้ามลบ ทุกอย่างต้องผ่าน PR ข้อนี้เป็นข้อตกลงของทีม GitHub ไม่ได้บังคับให้ เพราะ repo private บนแพ็กเกจฟรีตั้ง branch protection ไม่ได้ · branch งานที่ merge แล้วลบทิ้งได้เลย
+
+## วิธี merge
+
+| PR | วิธี | ผล |
+|---|---|---|
+| branch งาน → `develop` | rebase merge | commit ของงานต่อท้าย `develop` ทีละตัว ประวัติเป็นเส้นตรง แล้ว branch งานถูกลบ |
+| `develop` → `main` | squash merge | หนึ่ง release เป็นหนึ่ง commit บน `main` |
+
+ใน repo ปิด merge commit ไว้ เหลือแค่ squash กับ rebase แต่ GitHub แยกวิธีตาม branch ให้ไม่ได้ (ต้องใช้ ruleset ซึ่งแพ็กเกจฟรีไม่มี) `scripts/merge-pr.sh` จึงเลือกวิธีให้ตาม branch ปลายทาง และไม่ยอม merge PR เข้า `main` ที่ไม่ได้มาจาก `develop` · ลองดูก่อนได้ด้วย `--dry-run`
+
+หลัง squash เข้า `main` แล้ว `develop` กับ `main` จะมีประวัติคนละสาย ถ้าปล่อยไว้ PR release รอบหน้าจะลากของเก่ามาด้วยและชนกัน script จึงย้าย `develop` ไปที่ `main` ให้ทันที (force push ครั้งเดียวที่ยอมให้ทำกับ `develop`) แต่ย้ายเฉพาะตอนที่ไฟล์ของทั้งสอง branch ตรงกันทุกไฟล์ งานจึงไม่หาย
+
+ระหว่างที่ PR release เปิดอยู่ อย่า merge อะไรเข้า `develop` ถ้าเผลอไปแล้ว script จะหยุดและไม่แตะ `develop` ให้ย้ายงานส่วนที่เกินมาไปต่อบน `main` เอง
+
+```bash
+git fetch origin
+release_head=$(gh pr view <เลข PR release> --json headRefOid -q .headRefOid)
+git switch develop && git reset --hard origin/develop
+git rebase --onto origin/main "$release_head"
+git push --force-with-lease origin develop
+```
 
 ## ด่านตรวจในเครื่อง
 
