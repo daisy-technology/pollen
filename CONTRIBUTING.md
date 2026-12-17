@@ -34,7 +34,7 @@ Changes reach `main` and `develop` only through PRs: no direct pushes, no force-
 
 Merge commits are turned off for the repo, leaving squash and rebase. GitHub can't set the method per branch here (that needs rulesets, which the free plan doesn't include), so `scripts/merge-pr.sh` picks the method from the target branch and refuses a PR into `main` that doesn't come from `develop`. Try it first with `--dry-run`.
 
-After a squash into `main`, `develop` and `main` have different histories. Left alone, the next release PR would drag old commits along and conflict. So the script moves `develop` to `main` right away (the one force-push allowed on `develop`), and only when both branches have identical files, so no work is lost. Branch protection lets only admins force-push, so a release into `main` must be run by an admin; the script checks this before it squashes.
+After a squash into `main`, `develop` and `main` have different histories. Left alone, the next release PR would drag old commits along and conflict. So the script moves `develop` to `main` right away (the one force-push allowed on `develop`), and only when both branches have identical files, so no work is lost. Branch protection blocks force-pushes for everyone, admins included, so the script lifts that block on `develop` for this one push and restores it right after, even if the push fails. Changing protection needs admin rights, so a release into `main` must be run by an admin; the script checks this before it squashes.
 
 While a release PR is open, don't merge anything into `develop`. If it happens anyway, the script stops without touching `develop`; move the extra work onto `main` yourself:
 
