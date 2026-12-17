@@ -1,29 +1,29 @@
-# ภาพจำของ pollen
+# pollen brand
 
-ภาษาไทย · [English](brand.en.md)
+English · [ภาษาไทย](brand.th.md)
 
-ละอองเกสรที่เป็นลูกโลกไปพร้อมกัน เม็ดเล็กรอบวงคือละอองที่ปลิวไปได้ทั่ว ตรงกับเป้าของโปรเจกต์ เก็บน้อยแต่ดูได้ทั้งโลก
+A pollen grain that is also a globe. The small grains around it are pollen drifting everywhere, which matches the project's goal: store little, see the whole world.
 
 <img src="brand/logo.svg" width="96" alt="pollen logo">
 
-## ไฟล์
+## Files
 
-| ไฟล์ | ใช้ที่ |
+| File | Used in |
 |---|---|
-| `docs/brand/logo.svg` | README, เอกสาร, สไลด์ |
-| `apps/web/public/favicon.svg` | favicon ของหน้าเว็บ (สำเนาเดียวกัน แก้ต้องแก้ทั้งคู่) |
+| `docs/brand/logo.svg` | README, docs, slides |
+| `apps/web/public/favicon.svg` | Web app favicon (same file; edit both together) |
 
-## สี
+## Colors
 
-| ชื่อ | ค่า | ใช้กับ |
+| Name | Value | Used for |
 |---|---|---|
-| Pollen | `#F2B705` | ตัวลูกโลก, badge ข้อมูลแผนที่ |
-| Ink | `#1F2A33` | เส้นของ logo, badge รุ่นเครื่องมือ |
-| Map blue | `#0078a8` | ลิงก์และปุ่มในหน้าเว็บ (สีเดิมใน `style.css`), badge สัญญาอนุญาต |
+| Pollen | `#F2B705` | Globe fill, map-data badge |
+| Ink | `#1F2A33` | Logo lines, tool-version badges |
+| Map blue | `#0078a8` | Links and buttons in the web app (existing `style.css` color), license badge |
 
-## วิธีใช้ logo
+## Using the logo
 
-- เว้นที่ว่างรอบ logo อย่างน้อยเท่าเม็ดละอองหนึ่งเม็ด
-- เล็กสุด 16 px ยังอ่านออก ต่ำกว่านั้นไม่ใช้
-- บนพื้นมืด ใช้ไฟล์เดิมได้ ตัวเหลืองยังเด่น แต่เส้น Ink จะจางไป ถ้าต้องการเส้นชัดค่อยทำไฟล์แยก
-- ไม่ยืด ไม่หมุน ไม่เปลี่ยนสีลูกโลก
+- Keep clear space around the logo of at least one pollen grain.
+- 16 px is the smallest size that still reads. Don't go smaller.
+- On dark backgrounds the same file works and the yellow still stands out, but the Ink lines fade. Make a separate file if crisp lines are needed.
+- Don't stretch it, rotate it or recolor the globe.
