@@ -1,21 +1,21 @@
 ---
 name: Bug
-about: สิ่งที่ทำงานผิดจากที่ควรเป็น
+about: สิ่งที่ทำงานผิดจากที่ควรเป็น / Something works differently than it should
 labels: bug
 ---
 
-## เกิดอะไรขึ้น
+## เกิดอะไรขึ้น / What happened
 
 
-## ทำซ้ำยังไง
+## ทำซ้ำยังไง / Steps to reproduce
 
 1.
 
-## ควรเป็นแบบไหน
+## ควรเป็นแบบไหน / Expected
 
 
-## เครื่องที่เจอ
+## เครื่องที่เจอ / Environment
 
 - OS:
-- Browser และรุ่น:
+- Browser + version:
 - commit:

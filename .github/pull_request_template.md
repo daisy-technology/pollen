@@ -1,10 +1,10 @@
 Closes #
 
-## เปลี่ยนอะไร
+## เปลี่ยนอะไร / What changed
 
 
-## ตรวจแล้ว
+## ตรวจแล้ว / Checked
 
-- [ ] `bash scripts/check.sh test` ผ่านในเครื่อง (browser ที่ใช้: )
-- [ ] ถ้าแตะเรื่องความเร็วหรือขนาดไฟล์ รัน `bash scripts/check.sh bench` แล้วแนบผล
-- [ ] อัปเดตเอกสารที่เกี่ยวข้องแล้ว
+- [ ] `bash scripts/check.sh test` ผ่านในเครื่อง / passes locally (browser: )
+- [ ] ถ้าแตะเรื่องความเร็วหรือขนาดไฟล์ รัน `bash scripts/check.sh bench` แล้วแนบผล / bench attached if speed or size changed
+- [ ] อัปเดตเอกสารที่เกี่ยวข้องแล้ว ทั้งไทยและ `.en.md` / docs updated in Thai and `.en.md`

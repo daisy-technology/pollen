@@ -1,15 +1,15 @@
 ---
 name: Task
-about: งานใหม่หรืองานปรับปรุง
+about: งานใหม่หรืองานปรับปรุง / New work or an improvement
 labels: enhancement
 ---
 
-## ต้องการอะไร
+## ต้องการอะไร / Goal
 
 
-## ถือว่าเสร็จเมื่อ
+## ถือว่าเสร็จเมื่อ / Done when
 
 - [ ]
 
-## นอกขอบเขต
+## นอกขอบเขต / Out of scope
 
