@@ -23,7 +23,7 @@ Steps:
 5. When a release is ready, open a PR from `develop` into `main` titled `release: <short summary>`. The PR title becomes the commit title on `main`.
 6. Always merge with `bash scripts/merge-pr.sh <PR number>` (see the next section).
 
-Changes reach `main` and `develop` only through PRs: no direct pushes, no force-pushes, no deleting them. This is a team agreement, not enforced by GitHub, because branch protection isn't available for private repos on the free plan. Delete work branches after they merge.
+Changes reach `main` and `develop` only through PRs: no direct pushes, no force-pushes, no deleting them. GitHub enforces this with branch protection. No approval count is required, so a lone maintainer isn't blocked. Delete work branches after they merge.
 
 ## How to merge
 
@@ -34,7 +34,7 @@ Changes reach `main` and `develop` only through PRs: no direct pushes, no force-
 
 Merge commits are turned off for the repo, leaving squash and rebase. GitHub can't set the method per branch here (that needs rulesets, which the free plan doesn't include), so `scripts/merge-pr.sh` picks the method from the target branch and refuses a PR into `main` that doesn't come from `develop`. Try it first with `--dry-run`.
 
-After a squash into `main`, `develop` and `main` have different histories. Left alone, the next release PR would drag old commits along and conflict. So the script moves `develop` to `main` right away (the one force-push allowed on `develop`), and only when both branches have identical files, so no work is lost.
+After a squash into `main`, `develop` and `main` have different histories. Left alone, the next release PR would drag old commits along and conflict. So the script moves `develop` to `main` right away (the one force-push allowed on `develop`), and only when both branches have identical files, so no work is lost. Branch protection lets only admins force-push, so a release into `main` must be run by an admin; the script checks this before it squashes.
 
 While a release PR is open, don't merge anything into `develop`. If it happens anyway, the script stops without touching `develop`; move the extra work onto `main` yourself:
 
@@ -45,6 +45,17 @@ git switch develop && git reset --hard origin/develop
 git rebase --onto origin/main "$release_head"
 git push --force-with-lease origin develop
 ```
+
+## Showcase site
+
+The page at <https://daisy-technology.github.io/pollen/> lives in `site/`: one HTML file and its images, no build step. Change it through a normal PR, then publish from an up-to-date `develop` or `main`:
+
+```bash
+bash scripts/publish-site.sh --dry-run
+bash scripts/publish-site.sh
+```
+
+The script copies `site/` into a fresh commit on the `gh-pages` branch and force-pushes it, so `gh-pages` never builds up history. It refuses to run while `site/` has uncommitted changes.
 
 ## Local gate
 

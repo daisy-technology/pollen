@@ -23,7 +23,7 @@
 5. พอพร้อมออก release ค่อยเปิด PR จาก `develop` เข้า `main` ตั้งชื่อ PR เป็น `release: <สรุปสั้น ๆ>` เพราะชื่อ PR จะเป็นชื่อ commit บน `main`
 6. merge ด้วย `bash scripts/merge-pr.sh <เลข PR>` เสมอ (ดูหัวข้อถัดไป)
 
-ห้าม push ตรงเข้า `main` กับ `develop` ห้าม force push และห้ามลบ ทุกอย่างต้องผ่าน PR ข้อนี้เป็นข้อตกลงของทีม GitHub ไม่ได้บังคับให้ เพราะ repo private บนแพ็กเกจฟรีตั้ง branch protection ไม่ได้ · branch งานที่ merge แล้วลบทิ้งได้เลย
+ห้าม push ตรงเข้า `main` กับ `develop` ห้าม force push และห้ามลบ ทุกอย่างต้องผ่าน PR GitHub บังคับข้อนี้ด้วย branch protection แต่ไม่บังคับจำนวนคนอนุมัติ ทำงานคนเดียวก็ไม่ค้าง · branch งานที่ merge แล้วลบทิ้งได้เลย
 
 ## วิธี merge
 
@@ -34,7 +34,7 @@
 
 ใน repo ปิด merge commit ไว้ เหลือแค่ squash กับ rebase แต่ GitHub แยกวิธีตาม branch ให้ไม่ได้ (ต้องใช้ ruleset ซึ่งแพ็กเกจฟรีไม่มี) `scripts/merge-pr.sh` จึงเลือกวิธีให้ตาม branch ปลายทาง และไม่ยอม merge PR เข้า `main` ที่ไม่ได้มาจาก `develop` · ลองดูก่อนได้ด้วย `--dry-run`
 
-หลัง squash เข้า `main` แล้ว `develop` กับ `main` จะมีประวัติคนละสาย ถ้าปล่อยไว้ PR release รอบหน้าจะลากของเก่ามาด้วยและชนกัน script จึงย้าย `develop` ไปที่ `main` ให้ทันที (force push ครั้งเดียวที่ยอมให้ทำกับ `develop`) แต่ย้ายเฉพาะตอนที่ไฟล์ของทั้งสอง branch ตรงกันทุกไฟล์ งานจึงไม่หาย
+หลัง squash เข้า `main` แล้ว `develop` กับ `main` จะมีประวัติคนละสาย ถ้าปล่อยไว้ PR release รอบหน้าจะลากของเก่ามาด้วยและชนกัน script จึงย้าย `develop` ไปที่ `main` ให้ทันที (force push ครั้งเดียวที่ยอมให้ทำกับ `develop`) แต่ย้ายเฉพาะตอนที่ไฟล์ของทั้งสอง branch ตรงกันทุกไฟล์ งานจึงไม่หาย branch protection ยอมให้ force push ได้เฉพาะ admin การ release เข้า `main` จึงต้องให้ admin ทำ script ตรวจสิทธิ์ให้ก่อน squash
 
 ระหว่างที่ PR release เปิดอยู่ อย่า merge อะไรเข้า `develop` ถ้าเผลอไปแล้ว script จะหยุดและไม่แตะ `develop` ให้ย้ายงานส่วนที่เกินมาไปต่อบน `main` เอง
 
@@ -45,6 +45,17 @@ git switch develop && git reset --hard origin/develop
 git rebase --onto origin/main "$release_head"
 git push --force-with-lease origin develop
 ```
+
+## หน้าเว็บโชว์เคส
+
+หน้า <https://daisy-technology.github.io/pollen/> อยู่ใน `site/` เป็น HTML ไฟล์เดียวกับรูป ไม่ต้อง build แก้ผ่าน PR ตามปกติ แล้วค่อย publish จาก `develop` หรือ `main` ที่อัปเดตแล้ว
+
+```bash
+bash scripts/publish-site.sh --dry-run
+bash scripts/publish-site.sh
+```
+
+script คัด `site/` ไปเป็น commit ใหม่บน branch `gh-pages` แล้ว force push ทับ `gh-pages` จึงไม่สะสมประวัติ ถ้า `site/` ยังมีของที่ไม่ได้ commit script จะไม่ยอมทำงาน
 
 ## ด่านตรวจในเครื่อง
 

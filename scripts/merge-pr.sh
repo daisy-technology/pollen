@@ -36,6 +36,9 @@ case "${base}" in
     ;;
   main)
     [ "${head}" = "develop" ] || fail "main รับ PR จาก develop เท่านั้น (PR นี้มาจาก ${head})"
+    me="$(gh api user -q .login)"
+    permission="$(gh api "repos/{owner}/{repo}/collaborators/${me}/permission" -q .permission)"
+    [ "${permission}" = "admin" ] || fail "release เข้า main ต้องให้ admin ทำ (${me} มีสิทธิ์ ${permission}) เพราะขั้นจัด develop ให้ตรงกับ main ต้อง force push ซึ่ง branch protection ยอมเฉพาะ admin"
     echo "PR #${pr}: develop -> main ใช้ squash merge"
     run gh pr merge "${pr}" --squash
     run git fetch origin --quiet
