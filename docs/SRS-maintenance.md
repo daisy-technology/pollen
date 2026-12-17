@@ -21,7 +21,7 @@ M0–M3 จบแล้ว แต่ repo ยังพึ่งความจ�
 | ID | ข้อกำหนด |
 |---|---|
 | FR-1 | `CONTRIBUTING.md` ระบุรูปแบบชื่อ branch `feat\|fix\|chore/<issue>-<slug>` แตกจาก `develop` รวมเข้า `develop` ผ่าน PR และ `develop` รวมเข้า `main` ตอนออก release |
-| FR-2 | `main` และ `develop` ห้าม push ตรง ห้าม force push ห้ามลบ (ตั้งผ่าน GitHub API เมื่อได้รับอนุมัติ) |
+| FR-2 | `main` และ `develop` ห้าม push ตรง ห้าม force push ห้ามลบ · ผล: GitHub ตอบ 403 เพราะ repo private บนแพ็กเกจฟรีไม่มี branch protection ทีมเลือกคง private ไว้ ข้อนี้จึงเป็นข้อตกลงใน CONTRIBUTING แทน |
 | FR-3 | ลบ branch milestone บน remote เฉพาะที่ merge เข้า `main` แล้ว (ตรวจด้วย `git merge-base --is-ancestor` ก่อนลบ) |
 | FR-4 | มี `LICENSE` แบบ MIT |
 | FR-5 | มี `.github/CODEOWNERS` ระบุ `@ArtitSupar @th3r-dev @knorthronnakit` |

@@ -22,7 +22,7 @@ Steps:
 4. Open a PR into `develop` with `Closes #12` in the body. GitHub closes the issue when the work reaches `main`.
 5. When a release is ready, open a PR from `develop` into `main`.
 
-Changes reach `main` and `develop` only through PRs. Delete work branches after they merge.
+Changes reach `main` and `develop` only through PRs: no direct pushes, no force-pushes, no deleting them. This is a team agreement, not enforced by GitHub, because branch protection isn't available for private repos on the free plan. Delete work branches after they merge.
 
 ## Local gate
 
