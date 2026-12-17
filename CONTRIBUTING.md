@@ -1,0 +1,59 @@
+# ร่วมพัฒนา pollen
+
+## Branch
+
+| Branch | ใช้ทำอะไร | รวมเข้าที่ไหน |
+|---|---|---|
+| `main` | โค้ดที่ออก release แล้ว | รับจาก `develop` เท่านั้น |
+| `develop` | งานที่ผ่านการตรวจ รอออก release | รับจาก branch งานผ่าน PR |
+| `feat/<issue>-<slug>` | ความสามารถใหม่ | `develop` |
+| `fix/<issue>-<slug>` | แก้บั๊ก | `develop` |
+| `chore/<issue>-<slug>` | ดูแล repo, dependency, เอกสาร | `develop` |
+
+ตัวอย่าง `feat/12-route-preview` · `<issue>` คือเลข issue บน GitHub ส่วน `<slug>` เป็นภาษาอังกฤษตัวเล็กคั่นด้วย `-`
+
+ขั้นตอน:
+
+1. เปิด issue ก่อน (มีแม่แบบ Bug กับ Task ให้เลือก)
+2. แตก branch จาก `develop` ล่าสุด `git switch -c feat/12-route-preview origin/develop`
+3. commit ตาม [Conventional Commits](https://www.conventionalcommits.org/) เช่น `feat(web): ...`, `fix(cache): ...`
+4. เปิด PR เข้า `develop` พร้อมเขียน `Closes #12` ในเนื้อ PR · GitHub ปิด issue ให้ตอนงานไปถึง `main`
+5. พอพร้อมออก release ค่อยเปิด PR จาก `develop` เข้า `main`
+
+`main` กับ `develop` push ตรงไม่ได้ force push ไม่ได้ ลบก็ไม่ได้ ทุกอย่างต้องผ่าน PR · branch งานที่ merge แล้วลบทิ้งได้เลย
+
+## ด่านตรวจในเครื่อง
+
+repo นี้ไม่มี CI บน GitHub ด่านตรวจอยู่ในเครื่องของคนทำ
+
+- `bash scripts/check.sh setup` ตั้ง `core.hooksPath=.githooks` ให้ พอ `git push` hook ก็รัน `bash scripts/check.sh test` ก่อนเสมอ ไม่ผ่านก็ไม่ push
+- รีบจริง ๆ ข้ามได้ด้วย `git push --no-verify` แต่ต้องรันเองและติ๊กผลใน PR ก่อนขอรีวิว
+- งานที่แตะความเร็วหรือขนาดไฟล์ รัน `bash scripts/check.sh bench` เพิ่มแล้วแนบผล
+
+## Browser สำหรับทดสอบ
+
+smoke test, bench และ compare เลือก browser เองตามลำดับนี้
+
+1. ค่า `POLLEN_BROWSER` ถ้าตั้งไว้
+2. Google Chrome, Microsoft Edge, Brave, Chromium, Vivaldi ตัวแรกที่หาเจอในเครื่อง
+3. Chromium ของ Playwright (`cd apps/web && npx playwright-core install chromium`)
+
+`POLLEN_BROWSER` รับได้สามแบบ
+
+| ค่า | ผล |
+|---|---|
+| `chrome`, `msedge` | ใช้ channel ของ Playwright |
+| `chromium`, `firefox`, `webkit` | ใช้ browser ที่ Playwright ติดตั้งให้ (`npx playwright-core install firefox`) |
+| path ของไฟล์โปรแกรม | ใช้ browser ตระกูล Chromium ตัวนั้น |
+
+Safari ตัวจริงสั่งงานจาก Playwright ไม่ได้ ใช้ `webkit` แทน · ผล bench ที่วัดคนละ browser เทียบกันตรง ๆ ไม่ได้ ผลทุกไฟล์จึงบันทึกชื่อ browser ไว้ใน `environment.browser`
+
+## Dependency
+
+- patch กับ minor อัปเดตได้ใน PR `chore/` ทั่วไป (`npm update` ใน `apps/web`, `cargo update` ที่ root) แล้วรันด่านตรวจให้ผ่าน
+- major เปิด issue แยกทีละตัว เพราะแต่ละตัวพังได้คนละแบบ
+- `maplibre-gl`, `pmtiles` และ crate ที่ปักรุ่นด้วย `=` ขยับเมื่อมีเหตุผล และเขียนเหตุผลไว้ใน PR
+
+## สัญญาอนุญาต
+
+โค้ดใช้ [MIT](LICENSE) ข้อมูลแผนที่มาจาก OpenStreetMap ใช้ [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) และต้องแสดง © OpenStreetMap บนแผนที่เสมอ
