@@ -1,87 +1,87 @@
-# ร่วมพัฒนา pollen
+# Contributing to pollen
 
-ภาษาไทย · [English](CONTRIBUTING.en.md)
+English · [ภาษาไทย](CONTRIBUTING.th.md)
 
-## Branch
+## Branches
 
-| Branch | ใช้ทำอะไร | รวมเข้าที่ไหน |
+| Branch | Purpose | Merges into |
 |---|---|---|
-| `main` | โค้ดที่ออก release แล้ว | รับจาก `develop` เท่านั้น |
-| `develop` | งานที่ผ่านการตรวจ รอออก release | รับจาก branch งานผ่าน PR |
-| `feat/<issue>-<slug>` | ความสามารถใหม่ | `develop` |
-| `fix/<issue>-<slug>` | แก้บั๊ก | `develop` |
-| `chore/<issue>-<slug>` | ดูแล repo, dependency, เอกสาร | `develop` |
+| `main` | Released code | Takes `develop` only |
+| `develop` | Reviewed work waiting for a release | Takes work branches through PRs |
+| `feat/<issue>-<slug>` | New features | `develop` |
+| `fix/<issue>-<slug>` | Bug fixes | `develop` |
+| `chore/<issue>-<slug>` | Repo upkeep, dependencies, docs | `develop` |
 
-ตัวอย่าง `feat/12-route-preview` · `<issue>` คือเลข issue บน GitHub ส่วน `<slug>` เป็นภาษาอังกฤษตัวเล็กคั่นด้วย `-`
+Example: `feat/12-route-preview`. `<issue>` is the GitHub issue number; `<slug>` is lowercase English joined with `-`.
 
-ขั้นตอน:
+Steps:
 
-1. เปิด issue ก่อน (มีแม่แบบ Bug กับ Task ให้เลือก)
-2. แตก branch จาก `develop` ล่าสุด `git switch -c feat/12-route-preview origin/develop`
-3. commit ตาม [Conventional Commits](https://www.conventionalcommits.org/) เช่น `feat(web): ...`, `fix(cache): ...`
-4. เปิด PR เข้า `develop` พร้อมเขียน `Closes #12` ในเนื้อ PR · GitHub ปิด issue ให้ตอนงานไปถึง `main`
-5. พอพร้อมออก release ค่อยเปิด PR จาก `develop` เข้า `main` ตั้งชื่อ PR เป็น `release: <สรุปสั้น ๆ>` เพราะชื่อ PR จะเป็นชื่อ commit บน `main`
-6. merge ด้วย `bash scripts/merge-pr.sh <เลข PR>` เสมอ (ดูหัวข้อถัดไป)
+1. Open an issue first (Bug and Task templates are provided).
+2. Branch from the latest `develop`: `git switch -c feat/12-route-preview origin/develop`
+3. Write commits as [Conventional Commits](https://www.conventionalcommits.org/), e.g. `feat(web): ...`, `fix(cache): ...`
+4. Open a PR into `develop` with `Closes #12` in the body. GitHub closes the issue when the work reaches `main`.
+5. When a release is ready, open a PR from `develop` into `main` titled `release: <short summary>`. The PR title becomes the commit title on `main`.
+6. Always merge with `bash scripts/merge-pr.sh <PR number>` (see the next section).
 
-ห้าม push ตรงเข้า `main` กับ `develop` ห้าม force push และห้ามลบ ทุกอย่างต้องผ่าน PR ข้อนี้เป็นข้อตกลงของทีม GitHub ไม่ได้บังคับให้ เพราะ repo private บนแพ็กเกจฟรีตั้ง branch protection ไม่ได้ · branch งานที่ merge แล้วลบทิ้งได้เลย
+Changes reach `main` and `develop` only through PRs: no direct pushes, no force-pushes, no deleting them. This is a team agreement, not enforced by GitHub, because branch protection isn't available for private repos on the free plan. Delete work branches after they merge.
 
-## วิธี merge
+## How to merge
 
-| PR | วิธี | ผล |
+| PR | Method | Result |
 |---|---|---|
-| branch งาน → `develop` | rebase merge | commit ของงานต่อท้าย `develop` ทีละตัว ประวัติเป็นเส้นตรง แล้ว branch งานถูกลบ |
-| `develop` → `main` | squash merge | หนึ่ง release เป็นหนึ่ง commit บน `main` |
+| Work branch → `develop` | Rebase merge | The work's commits land on `develop` one by one, history stays linear, and the work branch is deleted |
+| `develop` → `main` | Squash merge | One release is one commit on `main` |
 
-ใน repo ปิด merge commit ไว้ เหลือแค่ squash กับ rebase แต่ GitHub แยกวิธีตาม branch ให้ไม่ได้ (ต้องใช้ ruleset ซึ่งแพ็กเกจฟรีไม่มี) `scripts/merge-pr.sh` จึงเลือกวิธีให้ตาม branch ปลายทาง และไม่ยอม merge PR เข้า `main` ที่ไม่ได้มาจาก `develop` · ลองดูก่อนได้ด้วย `--dry-run`
+Merge commits are turned off for the repo, leaving squash and rebase. GitHub can't set the method per branch here (that needs rulesets, which the free plan doesn't include), so `scripts/merge-pr.sh` picks the method from the target branch and refuses a PR into `main` that doesn't come from `develop`. Try it first with `--dry-run`.
 
-หลัง squash เข้า `main` แล้ว `develop` กับ `main` จะมีประวัติคนละสาย ถ้าปล่อยไว้ PR release รอบหน้าจะลากของเก่ามาด้วยและชนกัน script จึงย้าย `develop` ไปที่ `main` ให้ทันที (force push ครั้งเดียวที่ยอมให้ทำกับ `develop`) แต่ย้ายเฉพาะตอนที่ไฟล์ของทั้งสอง branch ตรงกันทุกไฟล์ งานจึงไม่หาย
+After a squash into `main`, `develop` and `main` have different histories. Left alone, the next release PR would drag old commits along and conflict. So the script moves `develop` to `main` right away (the one force-push allowed on `develop`), and only when both branches have identical files, so no work is lost.
 
-ระหว่างที่ PR release เปิดอยู่ อย่า merge อะไรเข้า `develop` ถ้าเผลอไปแล้ว script จะหยุดและไม่แตะ `develop` ให้ย้ายงานส่วนที่เกินมาไปต่อบน `main` เอง
+While a release PR is open, don't merge anything into `develop`. If it happens anyway, the script stops without touching `develop`; move the extra work onto `main` yourself:
 
 ```bash
 git fetch origin
-release_head=$(gh pr view <เลข PR release> --json headRefOid -q .headRefOid)
+release_head=$(gh pr view <release PR number> --json headRefOid -q .headRefOid)
 git switch develop && git reset --hard origin/develop
 git rebase --onto origin/main "$release_head"
 git push --force-with-lease origin develop
 ```
 
-## ด่านตรวจในเครื่อง
+## Local gate
 
-repo นี้ไม่มี CI บน GitHub ด่านตรวจอยู่ในเครื่องของคนทำ
+There is no CI on GitHub. The gate runs on your machine.
 
-- `bash scripts/check.sh setup` ตั้ง `core.hooksPath=.githooks` ให้ พอ `git push` hook ก็รัน `bash scripts/check.sh test` ก่อนเสมอ ไม่ผ่านก็ไม่ push
-- รีบจริง ๆ ข้ามได้ด้วย `git push --no-verify` แต่ต้องรันเองและติ๊กผลใน PR ก่อนขอรีวิว
-- งานที่แตะความเร็วหรือขนาดไฟล์ รัน `bash scripts/check.sh bench` เพิ่มแล้วแนบผล
+- `bash scripts/check.sh setup` sets `core.hooksPath=.githooks`, so every `git push` runs `bash scripts/check.sh test` first and stops the push if it fails.
+- In a real hurry, skip it with `git push --no-verify`, then run the gate yourself and tick the result in the PR before asking for review.
+- For work that touches speed or file size, also run `bash scripts/check.sh bench` and attach the result.
 
-## Browser สำหรับทดสอบ
+## Test browser
 
-smoke test, bench และ compare เลือก browser เองตามลำดับนี้
+The smoke test, bench and compare scripts pick a browser in this order:
 
-1. ค่า `POLLEN_BROWSER` ถ้าตั้งไว้
-2. Google Chrome, Microsoft Edge, Brave, Chromium, Vivaldi ตัวแรกที่หาเจอในเครื่อง
-3. Chromium ของ Playwright (`cd apps/web && npx playwright-core install chromium`)
+1. `POLLEN_BROWSER`, if set
+2. The first of Google Chrome, Microsoft Edge, Brave, Chromium, Vivaldi found on the machine
+3. Playwright's Chromium (`cd apps/web && npx playwright-core install chromium`)
 
-`POLLEN_BROWSER` รับได้สามแบบ
+`POLLEN_BROWSER` accepts three kinds of value:
 
-| ค่า | ผล |
+| Value | Result |
 |---|---|
-| `chrome`, `msedge` | ใช้ channel ของ Playwright |
-| `chromium`, `firefox`, `webkit` | ใช้ browser ที่ Playwright ติดตั้งให้ (`npx playwright-core install firefox`) |
-| path ของไฟล์โปรแกรม | ใช้ browser ตระกูล Chromium ตัวนั้น |
+| `chrome`, `msedge` | Playwright channel |
+| `chromium`, `firefox`, `webkit` | Browser installed by Playwright (`npx playwright-core install firefox`) |
+| Path to an executable | That Chromium-family browser |
 
-Safari ตัวจริงสั่งงานจาก Playwright ไม่ได้ ใช้ `webkit` แทน · ผล bench ที่วัดคนละ browser เทียบกันตรง ๆ ไม่ได้ ผลทุกไฟล์จึงบันทึกชื่อ browser ไว้ใน `environment.browser`
+Playwright can't drive real Safari; use `webkit` instead. Bench results from different browsers can't be compared directly, so every result file records the browser in `environment.browser`.
 
-## Dependency
+## Dependencies
 
-- patch กับ minor อัปเดตได้ใน PR `chore/` ทั่วไป (`npm update` ใน `apps/web`, `cargo update` ที่ root) แล้วรันด่านตรวจให้ผ่าน
-- major เปิด issue แยกทีละตัว เพราะแต่ละตัวพังได้คนละแบบ
-- `maplibre-gl`, `pmtiles` และ crate ที่ปักรุ่นด้วย `=` ขยับเมื่อมีเหตุผล และเขียนเหตุผลไว้ใน PR
+- Patch and minor updates go in an ordinary `chore/` PR (`npm update` in `apps/web`, `cargo update` at the root), and the gate must pass.
+- Each major upgrade gets its own issue, because each one can break the build in its own way.
+- `maplibre-gl`, `pmtiles` and crates pinned with `=` move only for a reason, written in the PR.
 
-## ภาษา
+## Language
 
-ข้อความที่ผู้ใช้เห็นและเอกสารใช้ภาษาไทยเป็นหลัก แก้ `README.md`, `CONTRIBUTING.md` หรือ `docs/brand.md` เมื่อไร ก็แก้ไฟล์ `.en.md` คู่กันใน PR เดียวกันด้วย
+Contributor-facing docs are English first: `README.md`, `CONTRIBUTING.md` and `docs/brand.md`, each with a Thai `.th.md` copy next to it. Change both in the same PR. The app's interface, map labels and the plans and measurements under `docs/` stay in Thai. Issues, PRs and commit messages can be in English or Thai.
 
-## สัญญาอนุญาต
+## License
 
-โค้ดใช้ [MIT](LICENSE) ข้อมูลแผนที่มาจาก OpenStreetMap ใช้ [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) และต้องแสดง © OpenStreetMap บนแผนที่เสมอ
+Code is [MIT](LICENSE). Map data comes from OpenStreetMap under [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), and the map must always show © OpenStreetMap.
