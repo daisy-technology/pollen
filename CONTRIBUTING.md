@@ -22,7 +22,7 @@
 4. เปิด PR เข้า `develop` พร้อมเขียน `Closes #12` ในเนื้อ PR · GitHub ปิด issue ให้ตอนงานไปถึง `main`
 5. พอพร้อมออก release ค่อยเปิด PR จาก `develop` เข้า `main`
 
-`main` กับ `develop` push ตรงไม่ได้ force push ไม่ได้ ลบก็ไม่ได้ ทุกอย่างต้องผ่าน PR · branch งานที่ merge แล้วลบทิ้งได้เลย
+ห้าม push ตรงเข้า `main` กับ `develop` ห้าม force push และห้ามลบ ทุกอย่างต้องผ่าน PR ข้อนี้เป็นข้อตกลงของทีม GitHub ไม่ได้บังคับให้ เพราะ repo private บนแพ็กเกจฟรีตั้ง branch protection ไม่ได้ · branch งานที่ merge แล้วลบทิ้งได้เลย
 
 ## ด่านตรวจในเครื่อง
 
