@@ -4,6 +4,8 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0078a8)](LICENSE) ![Node 22+](https://img.shields.io/badge/node-22%2B-1F2A33) ![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-1F2A33) ![Map data: ODbL](https://img.shields.io/badge/map%20data-ODbL-F2B705)
 
+ภาษาไทย · [English](README.en.md)
+
 แผนที่โลกจากข้อมูล OpenStreetMap: เน้นหน้าจอ (Interface) เปิดเร็ว และใช้พื้นที่เก็บน้อย
 
 - แผนโปรเจกต์: [docs/PLAN.md](docs/PLAN.md)

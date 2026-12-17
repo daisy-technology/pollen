@@ -1,5 +1,7 @@
 # ร่วมพัฒนา pollen
 
+ภาษาไทย · [English](CONTRIBUTING.en.md)
+
 ## Branch
 
 | Branch | ใช้ทำอะไร | รวมเข้าที่ไหน |
@@ -53,6 +55,10 @@ Safari ตัวจริงสั่งงานจาก Playwright ไม่�
 - patch กับ minor อัปเดตได้ใน PR `chore/` ทั่วไป (`npm update` ใน `apps/web`, `cargo update` ที่ root) แล้วรันด่านตรวจให้ผ่าน
 - major เปิด issue แยกทีละตัว เพราะแต่ละตัวพังได้คนละแบบ
 - `maplibre-gl`, `pmtiles` และ crate ที่ปักรุ่นด้วย `=` ขยับเมื่อมีเหตุผล และเขียนเหตุผลไว้ใน PR
+
+## ภาษา
+
+ข้อความที่ผู้ใช้เห็นและเอกสารใช้ภาษาไทยเป็นหลัก แก้ `README.md`, `CONTRIBUTING.md` หรือ `docs/brand.md` เมื่อไร ก็แก้ไฟล์ `.en.md` คู่กันใน PR เดียวกันด้วย
 
 ## สัญญาอนุญาต
 
