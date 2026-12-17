@@ -1,4 +1,5 @@
 import { createRequire } from 'module';
+import { launchBrowser } from '../browser/index.mjs';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -58,7 +59,6 @@ const playwrightPath = pathToFileURL(require.resolve('playwright-core')).href;
 
 const { createServer } = await import(vitePath);
 const pw = await import(playwrightPath);
-const chromium = pw.chromium || pw.default.chromium;
 
 function getCommitHash() {
   try {
@@ -135,11 +135,12 @@ process.on('SIGTERM', async () => {
 let exitCode = 0;
 
 try {
-  browser = await chromium.launch({
-    channel: 'chrome',
+  const launched = await launchBrowser(pw, {
     headless: true,
-    args: ['--enable-gpu', '--use-angle=d3d11'],
+    chromiumArgs: ['--enable-gpu', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])],
   });
+  browser = launched.browser;
+  const browserLabel = launched.label;
 
   const chromeVersion = browser.version();
 
@@ -168,7 +169,7 @@ try {
     /swiftshader|llvmpipe|software/i.test(webglInfo.vendor);
 
   console.log(`[compare] Label: ${label}`);
-  console.log(`[compare] Chrome: ${chromeVersion} | WebGL: ${webglInfo.renderer}`);
+  console.log(`[compare] ${browserLabel}: ${chromeVersion} | WebGL: ${webglInfo.renderer}`);
   console.log(`[compare] ไฟล์ A: world=${path.relative(repoRoot, origWorldPath)} region=${path.relative(repoRoot, origRegionPath)}`);
   console.log(`[compare] ไฟล์ B: world=${path.relative(repoRoot, variantWorldPath)} region=${path.relative(repoRoot, variantRegionPath)}`);
 
@@ -623,6 +624,7 @@ try {
     label,
     expectSame,
     environment: {
+      browser: browserLabel,
       chromeVersion,
       webglRenderer: webglInfo.renderer,
       webglVendor: webglInfo.vendor,

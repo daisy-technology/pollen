@@ -1,4 +1,5 @@
 import { createRequire } from 'module';
+import { launchBrowser } from '../browser/index.mjs';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -38,7 +39,6 @@ const playwrightPath = pathToFileURL(require.resolve('playwright-core')).href;
 
 const { createServer } = await import(vitePath);
 const pw = await import(playwrightPath);
-const chromium = pw.chromium || pw.default.chromium;
 
 const runsRaw = process.env.RUNS || '5';
 const RUNS = Number(runsRaw);
@@ -155,12 +155,12 @@ try {
   const baseUrl = `http://localhost:${port}`;
   console.log(`[bench] เริ่ม Vite server ที่ ${baseUrl}`);
 
-  // 2. เปิด Chrome ด้วย playwright-core
-  browser = await chromium.launch({
-    channel: 'chrome',
+  const launched = await launchBrowser(pw, {
     headless: true,
-    args: ['--enable-gpu', '--use-angle=d3d11'],
+    chromiumArgs: ['--enable-gpu', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])],
   });
+  browser = launched.browser;
+  const browserLabel = launched.label;
 
   const chromeVersion = browser.version();
 
@@ -188,7 +188,7 @@ try {
     /swiftshader|llvmpipe|software/i.test(webglInfo.renderer) ||
     /swiftshader|llvmpipe|software/i.test(webglInfo.vendor);
 
-  console.log(`[bench] Chrome version: ${chromeVersion}`);
+  console.log(`[bench] browser: ${browserLabel} ${chromeVersion}`);
   console.log(`[bench] WebGL Renderer: ${webglInfo.renderer} (Software: ${isSoftwareRenderer})`);
   console.log(`[bench] กำลังรันการทดสอบจำนวน ${RUNS} รอบ...`);
 
@@ -535,6 +535,7 @@ try {
     commitDirty,
     label: benchLabel || undefined,
     environment: {
+      browser: browserLabel,
       chromeVersion,
       webglRenderer: webglInfo.renderer,
       webglVendor: webglInfo.vendor,
@@ -579,7 +580,7 @@ try {
 
   // พิมพ์ตารางสรุป
   console.log('\n============================== ตารางสรุปผลการทดสอบ ==============================');
-  console.log(`สภาพแวดล้อม: Chrome ${chromeVersion} | WebGL: ${webglInfo.renderer}`);
+  console.log(`สภาพแวดล้อม: ${browserLabel} ${chromeVersion} | WebGL: ${webglInfo.renderer}`);
   console.log(`ขนาดไฟล์: world.pmtiles (${formatBytes(worldFileStat.size)}, ${path.relative(repoRoot, worldDataFile).replace(/\\/g, '/')}) | region.pmtiles (${formatBytes(regionFileStat.size)}, ${path.relative(repoRoot, regionDataFile).replace(/\\/g, '/')})`);
   if (benchLabel) {
     console.log(`Label: ${benchLabel}`);

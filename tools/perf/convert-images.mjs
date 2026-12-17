@@ -1,4 +1,5 @@
 import { createRequire } from 'module';
+import { launchBrowser } from '../browser/index.mjs';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -16,9 +17,8 @@ if (!fs.existsSync(imgDir)) {
 const require = createRequire(path.resolve(webRoot, 'package.json'));
 const playwrightPath = pathToFileURL(require.resolve('playwright-core')).href;
 const pw = await import(playwrightPath);
-const chromium = pw.chromium || pw.default.chromium;
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const { browser } = await launchBrowser(pw, { headless: true });
 const page = await browser.newPage();
 
 const tasks = [
