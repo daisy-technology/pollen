@@ -1,7 +1,8 @@
 import { layers, namedFlavor } from '@protomaps/basemaps';
 
 const LANG = 'th';
-const REGION_MIN_ZOOM = 7;
+const DETAIL_MIN_ZOOM = 7;
+const CITY_MIN_ZOOM = 11;
 
 const LAND = '#f4f1ea';
 const WATER = '#a9d3e6';
@@ -150,21 +151,28 @@ function withAddedPois(layer) {
 const baseLayers = (source) =>
   layers(source, flavor, { lang: LANG }).map(withThaiFirst).map(withAddedPois);
 
-export function buildLayers({ region }) {
+const namesAndLinesEndAt = (layer, maxzoom) =>
+  layer.type === 'line' || layer.type === 'symbol' ? { maxzoom } : {};
+
+const detailLayers = (source, minzoom) =>
+  baseLayers(source)
+    .filter((layer) => layer.type !== 'background')
+    .map((layer) => ({
+      ...layer,
+      id: `${source}_${layer.id}`,
+      minzoom: Math.max(layer.minzoom ?? 0, minzoom),
+    }));
+
+export function buildLayers({ thailand, region, regionInThailand }) {
   const world = baseLayers('world').map((layer) => ({
     ...layer,
     id: `world_${layer.id}`,
-    ...(layer.type === 'line' || layer.type === 'symbol' ? { maxzoom: REGION_MIN_ZOOM } : {}),
+    ...namesAndLinesEndAt(layer, DETAIL_MIN_ZOOM),
   }));
-  if (!region) return world;
+  const country = detailLayers('thailand', DETAIL_MIN_ZOOM)
+    .filter((layer) => (layer.minzoom ?? 0) < CITY_MIN_ZOOM || layer.type === 'fill')
+    .map((layer) => ({ ...layer, ...namesAndLinesEndAt(layer, CITY_MIN_ZOOM) }));
+  const city = detailLayers('region', thailand && regionInThailand ? CITY_MIN_ZOOM : DETAIL_MIN_ZOOM);
 
-  return world.concat(
-    baseLayers('region')
-      .filter((layer) => layer.type !== 'background')
-      .map((layer) => ({
-        ...layer,
-        id: `region_${layer.id}`,
-        minzoom: Math.max(layer.minzoom ?? 0, REGION_MIN_ZOOM),
-      })),
-  );
+  return [...world, ...(thailand ? country : []), ...(region ? city : [])];
 }

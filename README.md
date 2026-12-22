@@ -6,7 +6,7 @@
 
 English · [ภาษาไทย](README.th.md) · **[Live map and use cases](https://daisy-technology.github.io/pollen/)**
 
-A world map from OpenStreetMap that opens fast, works offline and fits in under 100 MB.
+A world map from OpenStreetMap that opens fast, works offline and fits in under 110 MB.
 
 pollen keeps a low-detail map of the whole world on disk (about 43 MB, zoom 0–6) and adds full detail only for the area you need (Bangkok, about 45 MB, up to zoom 15). The web app is MapLibre GL JS reading PMTiles files. The Rust CLI measures those files and strips what the map style never draws. Map labels and the interface are in Thai.
 
@@ -22,7 +22,7 @@ Tiles you've viewed are cached in IndexedDB (capped at 100 MB). If the network d
 bash scripts/check.sh dev
 ```
 
-Open the URL it prints, move around, then go offline and reload. The status line shows how much is stored: `ภาพรวมโลก 43.1 MB · กรุงเทพฯ 45.5 MB · แคช 0.2 MB` (world overview · Bangkok · cache). The `ล้างแคช` button clears the cache.
+Open the URL it prints, move around, then go offline and reload. The status line shows how much is stored: `ภาพรวมโลก 43.1 MB · ประเทศไทย 20.9 MB · กรุงเทพฯ 45.5 MB · แคช 0.2 MB` (world overview · Thailand · Bangkok · cache). The `ล้างแคช` button clears the cache.
 
 ### 2. Full detail for a different area
 
@@ -67,12 +67,13 @@ Needs Node 22+, Rust stable 1.88+, and one Chromium-family browser (Chrome, Edge
 
 ```bash
 bash scripts/fetch-world.sh
+bash scripts/fetch-thailand.sh
 bash scripts/fetch-region.sh
 bash scripts/check.sh setup
 bash scripts/check.sh test
 ```
 
-`setup` installs npm packages from the lockfile, downloads the glyphs and sprites (about 11 MB), and turns on the pre-push hook. The two fetch steps download about 90 MB.
+`setup` installs npm packages from the lockfile, downloads the glyphs and sprites (about 11 MB), and turns on the pre-push hook. The three fetch steps download about 110 MB.
 
 ## Commands
 
@@ -89,14 +90,14 @@ bash scripts/check.sh test
 | Variable | Used by | Default |
 |---|---|---|
 | `BBOX`, `MINZOOM`, `MAXZOOM`, `OUTPUT_NAME` | `fetch-region.sh` | Bangkok `100.30,13.45,100.95,14.05`, zoom 7–15, `region` |
-| `PMTILES_BUILD`, `FORCE=1` | `fetch-world.sh`, `fetch-region.sh` | Latest build; skip if the file exists |
-| `POLLEN_WORLD_FILE`, `POLLEN_REGION_FILE` | Dev server, smoke test, bench | `data/world.pmtiles`, `data/region.pmtiles` |
+| `PMTILES_BUILD`, `FORCE=1` | `fetch-world.sh`, `fetch-thailand.sh`, `fetch-region.sh` | Latest build; skip if the file exists |
+| `POLLEN_WORLD_FILE`, `POLLEN_THAILAND_FILE`, `POLLEN_REGION_FILE` | Dev server, smoke test, bench | `data/world.pmtiles`, `data/thailand.pmtiles`, `data/region.pmtiles` |
 | `POLLEN_BROWSER` | Smoke test, bench, compare | First browser found: Chrome, Edge, Brave, Chromium, Vivaldi, then Playwright's Chromium. Also accepts `firefox`, `webkit` or a path |
 | `RUNS`, `BENCH_LABEL` | Bench | `5` runs, no label |
 
 ## Things to know
 
-- **Protomaps removes old builds.** The build behind the recorded baseline (`20261116`) now returns 404, so a fresh setup always gets the latest one. `data/world.md` and `data/region.md` record what you actually downloaded.
+- **Protomaps removes old builds.** The build behind the recorded baseline (`20261116`) now returns 404, so a fresh setup always gets the latest one. `data/world.md`, `data/thailand.md` and `data/region.md` record what you actually downloaded.
 - **The baseline was measured in Chrome.** A bench run in Brave or Firefox gives numbers you can't compare with it.
 - **Keep the © OpenStreetMap credit on the map.** The data is ODbL, and the attribution must stay visible.
 

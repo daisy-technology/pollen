@@ -17,6 +17,11 @@ if (!fs.existsSync(worldDataFile)) {
   process.exit(2);
 }
 
+if (!fs.existsSync(path.resolve(repoRoot, 'data/thailand.pmtiles'))) {
+  console.error('ยังไม่มี data/thailand.pmtiles — รัน bash scripts/fetch-thailand.sh ก่อน');
+  process.exit(2);
+}
+
 if (!fs.existsSync(regionDataFile)) {
   console.error('ยังไม่มี data/region.pmtiles — รัน bash scripts/fetch-region.sh ก่อน');
   process.exit(2);
@@ -250,6 +255,35 @@ try {
   }
   console.log(`สถานที่ที่เพิ่มใน style: ผ่าน (พบศาสนสถาน ${drawnPlaces} แห่ง)`);
 
+  const drawnAt = (center, zoom) =>
+    page.evaluate(
+      ({ center, zoom }) =>
+        new Promise((resolve) => {
+          const map = window.__map;
+          map.once('idle', () => {
+            const features = map.queryRenderedFeatures().filter((f) => f.layer.type !== 'fill' && f.source);
+            resolve({
+              sources: [...new Set(features.map((f) => f.source))],
+              roads: features.filter((f) => f.sourceLayer === 'roads').length,
+              labels: features.filter((f) => f.sourceLayer === 'places').length,
+            });
+          });
+          map.jumpTo({ center, zoom });
+        }),
+      { center, zoom }
+    );
+  const chiangMai = await drawnAt([98.9864, 18.788], 8);
+  if (chiangMai.roads <= 0 || chiangMai.labels <= 0) {
+    throw new Error(`ข้อ 12 ผิดพลาด: เชียงใหม่ zoom 8 ไม่มีถนนหรือป้ายชื่อ (${JSON.stringify(chiangMai)})`);
+  }
+  for (const [zoom, source] of [[9, 'thailand'], [12, 'region']]) {
+    const { sources } = await drawnAt([100.5018, 13.7563], zoom);
+    if (sources.join() !== source) {
+      throw new Error(`ข้อ 12 ผิดพลาด: กรุงเทพฯ zoom ${zoom} ควรวาดเส้นและป้ายจาก ${source} เท่านั้น (พบ: ${sources})`);
+    }
+  }
+  console.log(`ไฟล์ประเทศไทย: ผ่าน (เชียงใหม่ zoom 8: ถนน ${chiangMai.roads}, ป้าย ${chiangMai.labels})`);
+
   // 3. ตรวจสอบระบบแคชและสถิติ (M3)
   const cacheStatsBefore = await page.evaluate(async () => {
     return window.__tileCache ? await window.__tileCache.getStats() : null;
@@ -424,6 +458,33 @@ try {
     }
     await ctx.close();
     console.log('ตรวจสอบกรณี region.pmtiles ไม่มี (fallback ภาพรวมโลก): ผ่าน');
+  }
+
+  // 6.4 thailand.pmtiles ไม่มี (404) แต่ไฟล์กรุงเทพฯ ยังวาดตั้งแต่ zoom 7
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const errPage = await ctx.newPage();
+    const errors = [];
+    errPage.on('pageerror', (err) => errors.push(err.message));
+    await errPage.route('**/thailand.pmtiles', (route) => route.fulfill({ status: 404, body: 'Not Found' }));
+    await errPage.goto(baseUrl, { waitUntil: 'load' });
+    await errPage.waitForFunction(() => window.__mapReady === true, null, { timeout: 60000 });
+    const roads = await errPage.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const map = window.__map;
+          map.once('idle', () =>
+            resolve(map.queryRenderedFeatures().filter((f) => f.source === 'region' && f.sourceLayer === 'roads').length)
+          );
+          map.jumpTo({ center: [100.5018, 13.7563], zoom: 8 });
+        })
+    );
+    errors.push(...(await errPage.evaluate(() => window.__mapErrors)));
+    await ctx.close();
+    if (roads <= 0 || errors.length > 0) {
+      throw new Error(`ข้อ 10 ผิดพลาด: กรณีไม่มี thailand.pmtiles ทำงานไม่ถูกต้อง (roads=${roads}, errors=${errors.join('; ')})`);
+    }
+    console.log('ตรวจสอบกรณี thailand.pmtiles ไม่มี: ผ่าน');
   }
 
   console.log('ผ่านการทดสอบ smoke test ทั้งหมดสำเร็จ');

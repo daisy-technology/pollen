@@ -47,7 +47,7 @@ Out of scope: dark mode, 3D buildings (only 28,848 of 598,789 building features 
 
 | ID | Requirement |
 |---|---|
-| FR-7 | `thailand.pmtiles` covers 97.3,5.6 to 105.7,20.5 at zoom 7 to 10. World draws below 7, Thailand 7 to 10, Bangkok from 11 |
+| FR-7 | `thailand.pmtiles` covers 97.3,5.6 to 105.7,20.5 at zoom 7 to 10. World draws below 7, Thailand 7 to 10, Bangkok from 11. A swapped-in city outside Thailand still draws from 7 |
 | FR-8 | At zoom 8, roads and labels continue past the old Bangkok edge |
 | FR-9 | Without `thailand.pmtiles`, the map behaves as it does after Part 1 |
 | FR-10 | The offline cache, the storage notice and `publish-site.sh` include the new file |
@@ -55,7 +55,7 @@ Out of scope: dark mode, 3D buildings (only 28,848 of 598,789 building features 
 ### Limits
 
 - No new dependency, and no network request outside the app's own origin.
-- Part 1 adds no map data. Part 2 adds about 22 MB.
+- Part 1 adds no map data. Part 2 adds about 22 MB, which moves the published total from under 100 MB to under 110 MB.
 - Every published file stays under GitHub's 100 MB limit.
 
 Thailand file sizes, from `pmtiles extract --dry-run`:
