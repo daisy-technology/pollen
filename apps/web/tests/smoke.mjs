@@ -230,6 +230,26 @@ try {
   console.log('ตัวอย่างป้ายชื่อภาษาไทย:', bangkokCheck.sampleThaiLabels);
   console.log(`บันทึกภาพที่ ${bangkokScreenshotPath}`);
 
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        window.__map.once('idle', resolve);
+        window.__map.jumpTo({ center: [100.4945, 13.75], zoom: 15 });
+      })
+  );
+  const drawnPlaces = await page.evaluate(() =>
+    window.__map
+      .queryRenderedFeatures({ layers: ['region_pois'] })
+      .filter((f) => f.properties.kind === 'place_of_worship').length
+  );
+  if (drawnPlaces <= 0) {
+    throw new Error('ข้อ 11 ผิดพลาด: ไม่พบวัดหรือศาสนสถานที่กรุงเทพฯ zoom 15');
+  }
+  if (pageErrors.length > 0) {
+    throw new Error(`ข้อ 11 ผิดพลาด: พบข้อผิดพลาดบนหน้าเว็บที่ zoom 15:\n${pageErrors.join('\n')}`);
+  }
+  console.log(`สถานที่ที่เพิ่มใน style: ผ่าน (พบศาสนสถาน ${drawnPlaces} แห่ง)`);
+
   // 3. ตรวจสอบระบบแคชและสถิติ (M3)
   const cacheStatsBefore = await page.evaluate(async () => {
     return window.__tileCache ? await window.__tileCache.getStats() : null;
