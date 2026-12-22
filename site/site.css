@@ -63,6 +63,11 @@ h1:lang(th) { font-size: clamp(1.875rem, 3.5vw, 4.5rem); }
 .view { position: absolute; inset: 0 0 0 var(--info); overflow: hidden; background: var(--water); }
 .pic:focus-visible { outline-offset: -5px; z-index: 2; }
 .shot { position: absolute; inset: -80px -160px; transition: opacity 300ms; background: var(--shot) center / max(1920px, 100%) auto; }
+[data-zoom="2"] { --shot: url(img/z2.webp); }
+[data-zoom="5"] { --shot: url(img/z5.webp); }
+[data-zoom="8"] { --shot: url(img/z8.webp); }
+[data-zoom="12"] { --shot: url(img/z12.webp); }
+[data-zoom="16"] { --shot: url(img/z16.webp); }
 .label { position: absolute; left: 0; top: 0; padding: 2px 12px; font-size: 1rem; color: var(--link); text-decoration: underline; text-underline-offset: 4px; background: var(--paper); transition: background var(--quick); }
 .dot { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: var(--pollen); border: 3px solid var(--ink); }
 .on .label { color: var(--ink); text-decoration: none; }
