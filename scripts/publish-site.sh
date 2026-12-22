@@ -13,8 +13,11 @@ dry_run=0
 fail() { echo "ข้อผิดพลาด: $*" >&2; exit 1; }
 
 [ -f "${SITE_DIR}/index.html" ] || fail "ไม่พบ site/index.html"
-for file in world.pmtiles region.pmtiles; do
-  [ -f "${DATA_DIR}/${file}" ] || fail "ไม่พบ data/${file} รัน bash scripts/fetch-world.sh และ fetch-region.sh ก่อน"
+MAP_FILES=()
+while IFS= read -r id; do MAP_FILES+=("${id}.pmtiles"); done < <(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).maps.map(({ id }) => id).join("\n")' "${WEB_DIR}/src/map.config.json")
+(( ${#MAP_FILES[@]} > 0 )) || fail "ไม่พบรายการแผนที่ใน map.config.json"
+for file in "${MAP_FILES[@]}"; do
+  [ -f "${DATA_DIR}/${file}" ] || fail "ไม่พบ data/${file} ดูคำสั่งดาวน์โหลดใน data/README.md"
 done
 [ -d "${DATA_DIR}/assets/fonts" ] && [ -d "${DATA_DIR}/assets/sprites" ] || fail "ไม่พบ data/assets รัน bash scripts/check.sh setup ก่อน"
 remote_url="$(git -C "${ROOT_DIR}" remote get-url origin)" || fail "ไม่พบ remote origin"
@@ -32,7 +35,7 @@ echo "กำลัง build หน้าแผนที่ (apps/web)..."
 (cd "${WEB_DIR}" && npm run -s build >/dev/null)
 mkdir -p "${work}/demo/assets"
 cp -R "${WEB_DIR}/dist/." "${work}/demo/"
-cp "${DATA_DIR}/world.pmtiles" "${DATA_DIR}/region.pmtiles" "${work}/demo/"
+for file in "${MAP_FILES[@]}"; do cp "${DATA_DIR}/${file}" "${work}/demo/"; done
 cp -R "${DATA_DIR}/assets/fonts" "${DATA_DIR}/assets/sprites" "${work}/demo/assets/"
 
 while IFS= read -r -d '' file; do

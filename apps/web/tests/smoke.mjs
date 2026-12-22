@@ -4,21 +4,15 @@ import { launchBrowser } from '../../../tools/browser/index.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import config from '../src/map.config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const webRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(webRoot, '../..');
-const worldDataFile = path.resolve(repoRoot, 'data/world.pmtiles');
-const regionDataFile = path.resolve(repoRoot, 'data/region.pmtiles');
-
-if (!fs.existsSync(worldDataFile)) {
-  console.error('ยังไม่มี data/world.pmtiles — รัน bash scripts/fetch-world.sh ก่อน');
-  process.exit(2);
-}
-
-if (!fs.existsSync(regionDataFile)) {
-  console.error('ยังไม่มี data/region.pmtiles — รัน bash scripts/fetch-region.sh ก่อน');
+const missingFiles = config.maps.map(({ id }) => `data/${id}.pmtiles`).filter((file) => !fs.existsSync(path.resolve(repoRoot, file)));
+if (missingFiles.length > 0) {
+  console.error(`ยังไม่มี ${missingFiles.join(', ')} — ดูคำสั่งดาวน์โหลดใน data/README.md`);
   process.exit(2);
 }
 
@@ -74,7 +68,11 @@ try {
   });
 
   let has206 = false;
+  const fontRequests = new Set();
   page.on('response', (response) => {
+    if (response.ok() && response.url().includes(`/fonts/${config.font.family}/`)) {
+      fontRequests.add(decodeURIComponent(response.url().split('/').pop()));
+    }
     if (
       (response.url().includes('/world.pmtiles') || response.url().includes('/region.pmtiles')) &&
       response.status() === 206
@@ -229,6 +227,71 @@ try {
   );
   console.log('ตัวอย่างป้ายชื่อภาษาไทย:', bangkokCheck.sampleThaiLabels);
   console.log(`บันทึกภาพที่ ${bangkokScreenshotPath}`);
+
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        window.__map.once('idle', resolve);
+        window.__map.jumpTo({ center: [100.4945, 13.75], zoom: 15 });
+      })
+  );
+  const drawnPlaces = await page.evaluate(() =>
+    window.__map
+      .queryRenderedFeatures({ layers: ['region_pois'] })
+      .filter((f) => f.properties.kind === 'place_of_worship').length
+  );
+  if (drawnPlaces <= 0) {
+    throw new Error('ข้อ 11 ผิดพลาด: ไม่พบวัดหรือศาสนสถานที่กรุงเทพฯ zoom 15');
+  }
+  if (pageErrors.length > 0) {
+    throw new Error(`ข้อ 11 ผิดพลาด: พบข้อผิดพลาดบนหน้าเว็บที่ zoom 15:\n${pageErrors.join('\n')}`);
+  }
+  console.log(`สถานที่ที่เพิ่มใน style: ผ่าน (พบศาสนสถาน ${drawnPlaces} แห่ง)`);
+
+  const drawnAt = (center, zoom) =>
+    page.evaluate(
+      ({ center, zoom }) =>
+        new Promise((resolve) => {
+          const map = window.__map;
+          map.once('idle', () => {
+            const features = map.queryRenderedFeatures().filter((f) => f.layer.type !== 'fill' && f.source);
+            resolve({
+              sources: [...new Set(features.map((f) => f.source))],
+              roads: features.filter((f) => f.sourceLayer === 'roads').length,
+              labels: features.filter((f) => f.sourceLayer === 'places').length,
+            });
+          });
+          map.jumpTo({ center, zoom });
+        }),
+      { center, zoom }
+    );
+  const chiangMai = await drawnAt([98.9864, 18.788], 8);
+  if (chiangMai.roads <= 0 || chiangMai.labels <= 0) {
+    throw new Error(`ข้อ 12 ผิดพลาด: เชียงใหม่ zoom 8 ไม่มีถนนหรือป้ายชื่อ (${JSON.stringify(chiangMai)})`);
+  }
+  for (const [zoom, source] of [[9, 'thailand'], [12, 'region']]) {
+    const { sources } = await drawnAt([100.5018, 13.7563], zoom);
+    if (sources.join() !== source) {
+      throw new Error(`ข้อ 12 ผิดพลาด: กรุงเทพฯ zoom ${zoom} ควรวาดเส้นและป้ายจาก ${source} เท่านั้น (พบ: ${sources})`);
+    }
+  }
+  console.log(`ไฟล์ประเทศไทย: ผ่าน (เชียงใหม่ zoom 8: ถนน ${chiangMai.roads}, ป้าย ${chiangMai.labels})`);
+
+  const buttonIds = await page.locator('.map-btn[data-map]').evaluateAll((all) => all.map((b) => b.dataset.map));
+  if (buttonIds.slice().sort().join() !== config.maps.map(({ id }) => id).sort().join()) {
+    throw new Error(`ข้อ 13 ผิดพลาด: ปุ่มไม่ครบตาม map.config.json (พบ: ${buttonIds})`);
+  }
+  const pageFont = await page.evaluate(async (family) => {
+    await document.fonts.load(`16px "${family}"`);
+    return {
+      loaded: [...document.fonts].some((f) => f.family.replaceAll('"', '') === family && f.status === 'loaded'),
+      button: getComputedStyle(document.querySelector('.map-btn')).fontFamily,
+    };
+  }, config.font.family);
+  if (!pageFont.loaded || !pageFont.button.includes(config.font.family) || !fontRequests.has(Object.values(config.font.faces)[0])) {
+    throw new Error(`ข้อ 13 ผิดพลาด: ไม่ได้ใช้ฟอนต์ ${config.font.family} (${JSON.stringify(pageFont)}, โหลด: ${[...fontRequests]})`);
+  }
+  console.log(`ปุ่มและฟอนต์ตาม map.config.json: ผ่าน (${buttonIds.join(', ')} · ${config.font.family})`);
 
   // 3. ตรวจสอบระบบแคชและสถิติ (M3)
   const cacheStatsBefore = await page.evaluate(async () => {
@@ -404,6 +467,33 @@ try {
     }
     await ctx.close();
     console.log('ตรวจสอบกรณี region.pmtiles ไม่มี (fallback ภาพรวมโลก): ผ่าน');
+  }
+
+  // 6.4 thailand.pmtiles ไม่มี (404) แต่ไฟล์กรุงเทพฯ ยังวาดตั้งแต่ zoom 7
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const errPage = await ctx.newPage();
+    const errors = [];
+    errPage.on('pageerror', (err) => errors.push(err.message));
+    await errPage.route('**/thailand.pmtiles', (route) => route.fulfill({ status: 404, body: 'Not Found' }));
+    await errPage.goto(baseUrl, { waitUntil: 'load' });
+    await errPage.waitForFunction(() => window.__mapReady === true, null, { timeout: 60000 });
+    const roads = await errPage.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const map = window.__map;
+          map.once('idle', () =>
+            resolve(map.queryRenderedFeatures().filter((f) => f.source === 'region' && f.sourceLayer === 'roads').length)
+          );
+          map.jumpTo({ center: [100.5018, 13.7563], zoom: 8 });
+        })
+    );
+    errors.push(...(await errPage.evaluate(() => window.__mapErrors)));
+    await ctx.close();
+    if (roads <= 0 || errors.length > 0) {
+      throw new Error(`ข้อ 10 ผิดพลาด: กรณีไม่มี thailand.pmtiles ทำงานไม่ถูกต้อง (roads=${roads}, errors=${errors.join('; ')})`);
+    }
+    console.log('ตรวจสอบกรณี thailand.pmtiles ไม่มี: ผ่าน');
   }
 
   console.log('ผ่านการทดสอบ smoke test ทั้งหมดสำเร็จ');

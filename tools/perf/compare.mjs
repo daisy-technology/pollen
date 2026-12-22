@@ -1,5 +1,6 @@
 import { createRequire } from 'module';
 import { launchBrowser } from '../browser/index.mjs';
+import mapConfig from '../../apps/web/src/map.config.json' with { type: 'json' };
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -185,6 +186,10 @@ try {
     console.log(`\n[compare] กำลังรัน ${rc.title}...`);
     process.env.POLLEN_WORLD_FILE = rc.world;
     process.env.POLLEN_REGION_FILE = rc.region;
+    // ปิดไฟล์อื่นทั้งหมด ให้ไฟล์ region ที่กำลังเทียบเป็นตัววาดตั้งแต่ zoom ต่ำสุดของมัน
+    for (const { id } of mapConfig.maps.filter(({ id }) => !['world', 'region'].includes(id))) {
+      process.env[`POLLEN_${id.toUpperCase().replace(/\W/g, '_')}_FILE`] = 'data/disabled-for-compare.pmtiles';
+    }
 
     currentServer = await createServer({
       configFile: path.resolve(webRoot, 'vite.config.ts'),
@@ -235,7 +240,7 @@ try {
     }
 
     await page.addStyleTag({
-      content: '#region-notice,#status-message,#overview-btn,#bangkok-btn,.maplibregl-control-container{visibility:hidden!important}',
+      content: '#region-notice,#status-message,.map-controls,.maplibregl-control-container{visibility:hidden!important}',
     });
 
     const canvas = page.locator('canvas');

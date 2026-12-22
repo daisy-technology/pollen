@@ -19,7 +19,13 @@ A pollen grain that is also a globe. The small grains around it are pollen drift
 |---|---|---|
 | Pollen | `#F2B705` | Globe fill, map-data badge |
 | Ink | `#1F2A33` | Logo lines, tool-version badges |
+| Map land / water | `#f4f1ea` / `#a9d3e6` | Map background; text on the map must reach 4.5:1 against them |
+| Map roads | `#f7cf5a` / `#fdeab0` / `#ffffff` | Highway (lighter Pollen), major road, minor road |
 | Map blue | `#0078a8` | Links and buttons in the web app (existing `style.css` color), license badge |
+
+## Font
+
+The web app and Thai and Latin map labels use [Kanit](https://fonts.google.com/specimen/Kanit) (SIL Open Font License). Other scripts on the map use Noto Sans.
 
 ## Using the logo
 

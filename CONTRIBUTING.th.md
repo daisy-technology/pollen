@@ -34,7 +34,7 @@
 
 ใน repo ปิด merge commit ไว้ เหลือแค่ squash กับ rebase แต่ GitHub แยกวิธีตาม branch ให้ไม่ได้ (ต้องใช้ ruleset ซึ่งแพ็กเกจฟรีไม่มี) `scripts/merge-pr.sh` จึงเลือกวิธีให้ตาม branch ปลายทาง และไม่ยอม merge PR เข้า `main` ที่ไม่ได้มาจาก `develop` · ลองดูก่อนได้ด้วย `--dry-run`
 
-หลัง squash เข้า `main` แล้ว `develop` กับ `main` จะมีประวัติคนละสาย ถ้าปล่อยไว้ PR release รอบหน้าจะลากของเก่ามาด้วยและชนกัน script จึงย้าย `develop` ไปที่ `main` ให้ทันที (force push ครั้งเดียวที่ยอมให้ทำกับ `develop`) แต่ย้ายเฉพาะตอนที่ไฟล์ของทั้งสอง branch ตรงกันทุกไฟล์ งานจึงไม่หาย branch protection ยอมให้ force push ได้เฉพาะ admin การ release เข้า `main` จึงต้องให้ admin ทำ script ตรวจสิทธิ์ให้ก่อน squash
+หลัง squash เข้า `main` แล้ว `develop` กับ `main` จะมีประวัติคนละสาย ถ้าปล่อยไว้ PR release รอบหน้าจะลากของเก่ามาด้วยและชนกัน script จึงย้าย `develop` ไปที่ `main` ให้ทันที (force push ครั้งเดียวที่ยอมให้ทำกับ `develop`) แต่ย้ายเฉพาะตอนที่ไฟล์ของทั้งสอง branch ตรงกันทุกไฟล์ งานจึงไม่หาย branch protection ห้าม force push ทุกคนรวมถึง admin ด้วย script จึงปลดข้อห้ามนี้บน `develop` เฉพาะตอน push ครั้งนี้แล้วตั้งกลับทันที ต่อให้ push พังก็ตั้งกลับ การแก้ protection ต้องใช้สิทธิ์ admin การ release เข้า `main` จึงต้องให้ admin ทำ script ตรวจสิทธิ์ให้ก่อน squash
 
 ระหว่างที่ PR release เปิดอยู่ อย่า merge อะไรเข้า `develop` ถ้าเผลอไปแล้ว script จะหยุดและไม่แตะ `develop` ให้ย้ายงานส่วนที่เกินมาไปต่อบน `main` เอง
 
@@ -48,7 +48,7 @@ git push --force-with-lease origin develop
 
 ## หน้าเว็บโชว์เคส
 
-หน้า <https://daisy-technology.github.io/pollen/> อยู่ใน `site/` เป็น HTML ไฟล์เดียวกับรูป ไม่ต้อง build ส่วนแผนที่สดที่ฝังอยู่ในหน้าคือแอปตัวจริง script จะ build `apps/web` แล้วส่งขึ้นไปพร้อม `data/world.pmtiles`, `data/region.pmtiles` และ glyph กับ sprite ใต้ `demo/` (รวมราว 100 MB และ GitHub ไม่รับไฟล์เดี่ยวที่เกิน 100 MB) แก้ผ่าน PR ตามปกติ แล้วค่อย publish จาก `develop` หรือ `main` ที่อัปเดตแล้ว
+หน้า <https://daisy-technology.github.io/pollen/> อยู่ใน `site/` มี `index.html` ภาษาอังกฤษ `th/index.html` ภาษาไทย stylesheet กับ script อย่างละไฟล์ และรูป ไม่ต้อง build ถ้าแก้หน้าหนึ่งให้แก้อีกหน้าด้วย ส่วนแผนที่สดที่ฝังอยู่ในหน้าคือแอปตัวจริง script จะ build `apps/web` แล้วส่งขึ้นไปพร้อม `data/world.pmtiles`, `data/thailand.pmtiles`, `data/region.pmtiles` และ glyph กับ sprite ใต้ `demo/` (รวมราว 120 MB และ GitHub ไม่รับไฟล์เดี่ยวที่เกิน 100 MB) แก้ผ่าน PR ตามปกติ แล้วค่อย publish จาก `develop` หรือ `main` ที่อัปเดตแล้ว
 
 ```bash
 bash scripts/publish-site.sh --dry-run
