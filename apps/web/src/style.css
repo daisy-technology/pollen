@@ -24,6 +24,10 @@ html, body {
   gap: 8px;
 }
 
+.embed .map-controls {
+  display: none;
+}
+
 .map-btn, .overview-btn {
   padding: 8px 16px;
   background-color: #ffffff;
