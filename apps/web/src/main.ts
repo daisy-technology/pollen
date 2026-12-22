@@ -19,6 +19,9 @@ declare global {
 window.__mapReady = false;
 window.__mapErrors = [];
 
+const isEmbed = new URLSearchParams(window.location.search).has('embed');
+document.documentElement.classList.toggle('embed', isEmbed);
+
 const protocol = new Protocol();
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 maplibregl.addProtocol('pmtiles', protocol.tile);
@@ -161,7 +164,7 @@ async function initMap() {
       } else {
         regionNoticeEl.textContent = infoText;
       }
-      regionNoticeEl.style.display = 'block';
+      regionNoticeEl.style.display = isEmbed && regionAvailable ? 'none' : 'block';
     }
   }
 
@@ -266,7 +269,7 @@ async function initMap() {
     maxZoom: 18,
     attributionControl: false,
     ...(isCompare ? { fadeDuration: 0 } : {}),
-    cooperativeGestures: new URLSearchParams(window.location.search).has('embed'),
+    cooperativeGestures: isEmbed,
   });
 
   window.__map = map;
