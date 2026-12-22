@@ -3,390 +3,105 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pollen: the whole world in 43 MB</title>
-<meta name="description" content="An open-source OpenStreetMap world map that opens fast, works offline and fits in under 110 MB. MapLibre and PMTiles, with a Rust CLI to measure and shrink map files.">
-<meta property="og:title" content="pollen: the whole world in 43 MB">
-<meta property="og:description" content="An open-source world map that works offline, with full detail only where you need it.">
+<title>pollen: an offline world map in five slices</title>
+<meta name="description" content="An open-source OpenStreetMap world map that works offline. The whole world, Thailand and every Bangkok street in 109.5 MB.">
+<meta property="og:title" content="pollen: an offline world map in five slices">
+<meta property="og:description" content="An open-source OpenStreetMap world map that works offline. The whole world, Thailand and every Bangkok street in 109.5 MB.">
 <meta property="og:image" content="https://daisy-technology.github.io/pollen/img/bangkok.jpg">
+<link rel="alternate" hreflang="en" href="https://daisy-technology.github.io/pollen/">
+<link rel="alternate" hreflang="th" href="https://daisy-technology.github.io/pollen/th/">
 <link rel="icon" type="image/svg+xml" href="img/logo.svg">
-<style>
-:root {
-  --pollen: #F2B705;
-  --ink: #1F2A33;
-  --blue: #0078a8;
-  --paper: #ffffff;
-  --mist: #f4f5f2;
-  --line: #d9dcd6;
-  --muted: #55606a;
-  --radius: 6px;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  font: 17px/1.55 system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Thai", sans-serif;
-  color: var(--ink);
-  background: var(--paper);
-}
-a { color: var(--blue); }
-:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--paper); }
-.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 24px; }
-.skip { position: absolute; left: -999px; top: 8px; z-index: 10; display: flex; align-items: center; min-height: 44px; padding: 0 16px; background: var(--paper); }
-.skip:focus { left: 16px; }
-
-.top .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 60px; }
-.brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 20px; color: var(--ink); text-decoration: none; }
-nav { display: flex; gap: 24px; }
-nav a { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; color: var(--ink); text-decoration: none; }
-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
-
-.hero { background: var(--pollen); }
-.hero .wrap { display: grid; grid-template-columns: 1fr auto; gap: 16px 48px; align-items: end; padding-block: 32px 28px; }
-h1 { font-size: clamp(42px, 6.4vw, 88px); line-height: .98; letter-spacing: -.035em; margin: 0; text-wrap: balance; }
-.hero p { margin: 0 0 16px; font-size: 19px; max-width: 30ch; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.btn { display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border: 2px solid var(--ink); border-radius: var(--radius); font: inherit; font-weight: 600; color: var(--ink); background: transparent; text-decoration: none; cursor: pointer; }
-.btn-primary { background: var(--ink); color: var(--paper); }
-.btn-primary:hover { background: #2d3c48; }
-.btn-line:hover { background: rgb(31 42 51 / .1); }
-
-.map { height: clamp(320px, calc(100svh - 480px), 640px); background: #80deea; }
-.map iframe { display: block; width: 100%; height: 100%; border: 0; }
-
-.scale { border-bottom: 1px solid var(--line); }
-.scale .wrap { padding-block: 16px 20px; }
-.stops { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
-.stops .btn { min-height: 44px; padding: 0 16px; border-width: 1.5px; }
-.stops .btn:hover { background: var(--mist); }
-.stops .btn[aria-pressed=true] { background: var(--ink); color: var(--paper); }
-.stops [hidden] { display: none; }
-.readout { margin-left: auto; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
-.stops a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; }
-.files { position: relative; display: grid; grid-template-columns: repeat(var(--stops, 16), 1fr); min-height: 88px; }
-.file { padding: 18px 14px 10px; background: var(--mist); border-top: 6px solid var(--line); min-width: 0; }
-.file { border-right: 2px solid var(--paper); }
-.file strong { display: block; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; }
-.file span { font-size: 15px; color: var(--muted); }
-.file.on { border-top-color: var(--pollen); background: #fdf3cf; }
-.file.on span { color: var(--ink); }
-.pin { position: absolute; top: -7px; left: calc(var(--z, 0) * 100%); pointer-events: none; }
-.pin::before { content: ""; position: absolute; left: -10px; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); border: 4px solid var(--paper); box-shadow: 0 0 0 2px var(--ink); }
-
-section { padding-block: clamp(64px, 8vw, 112px); }
-h2 { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.08; letter-spacing: -.025em; margin: 0 0 14px; text-wrap: balance; }
-h3 { font-size: 21px; line-height: 1.25; margin: 0 0 6px; }
-p { margin: 0 0 16px; max-width: 62ch; }
-figure { margin: 0; }
-figure img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
-figcaption { margin-top: 10px; font-size: 15px; color: var(--muted); }
-figcaption strong { display: block; font-size: 24px; line-height: 1.2; color: var(--ink); letter-spacing: -.02em; }
-
-.region .wrap { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 56px; align-items: center; }
-.offline { padding-top: 0; }
-.offline .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; }
-
-.cmd { position: relative; margin: 0; background: var(--ink); color: #e9eef2; border-radius: var(--radius); }
-.cmd pre { margin: 0; padding: 15px 84px 15px 18px; overflow-x: auto; font: 14px/1.65 var(--mono); }
-.cmd button { position: absolute; top: 5px; right: 5px; min-width: 68px; min-height: 44px; border: 0; border-radius: 4px; background: #33424e; color: #fff; font: 600 14px/1 system-ui, sans-serif; cursor: pointer; }
-.cmd button:hover { background: #435563; }
-.cmd :focus-visible { outline-color: var(--pollen); box-shadow: none; }
-
-.tools { background: var(--mist); }
-.tool { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 56px; align-items: start; padding-block: 40px; border-top: 2px solid var(--ink); }
-.tools h2 { margin-bottom: 40px; }
-.tool:last-child { padding-bottom: 0; }
-.wide { grid-column: 1 / -1; }
-.bars { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
-.bars table { width: 100%; border-collapse: collapse; font-size: 15px; }
-.bars caption { text-align: left; font-weight: 600; padding-bottom: 8px; }
-.bars th { width: 84px; padding: 4px 0; text-align: left; font-weight: 400; }
-.bars td { padding: 4px 0; }
-.bars td div { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
-.bars td div::before { content: ""; width: calc(var(--v) * 1.7%); height: 18px; background: #b9c0bd; }
-.bars tr:first-child td div::before { background: var(--pollen); }
-.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.nums { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 0 0 12px; }
-.nums div { display: flex; flex-direction: column-reverse; }
-.nums dt { font-size: 15px; color: var(--muted); }
-.nums dd { margin: 0; font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; }
-.note { margin: 0; font-size: 15px; color: var(--muted); }
-
-.install .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 56px; align-items: start; }
-
-footer { border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 4px 28px; padding-block: 24px 40px; }
-footer a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
-footer span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 .3em; }
-
-@media (max-width: 820px) {
-  body { font-size: 16px; }
-  .wrap { padding-inline: 20px; }
-  nav { gap: 18px; }
-  .hero .wrap { grid-template-columns: 1fr; padding-block: 24px 22px; }
-  .hero p { font-size: 17px; max-width: 36ch; }
-  .map { height: 46svh; min-height: 300px; }
-  .stops { gap: 6px; }
-  .stops .btn { padding: 0 11px; font-size: 15px; }
-  .file { padding: 18px 8px 10px; }
-  .file strong { font-size: 17px; white-space: nowrap; }
-  .file span { font-size: 14px; display: block; line-height: 1.35; }
-  .region .wrap, .offline .wrap, .tool, .install .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .region figure, .offline figure { order: 1; }
-  .offline { padding-top: 0; }
-  .bars { gap: 28px; }
-  .cmd pre { padding-right: 18px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .cmd button { position: static; width: 100%; border-radius: 0 0 var(--radius) var(--radius); }
-}
-@media (max-width: 560px) {
-  .bars, .trio { grid-template-columns: minmax(0, 1fr); }
-  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .nums div { justify-content: flex-end; }
-  .nums dd { font-size: 28px; }
-  .trio { gap: 28px; }
-}
-</style>
+<link rel="stylesheet" href="site.css">
+<script type="module" src="site.js"></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="./"><img src="img/logo.svg" width="34" height="34" alt="">pollen</a>
-    <nav aria-label="Main">
-      <a href="#install">Install</a>
-      <a href="https://github.com/daisy-technology/pollen/blob/main/README.th.md" lang="th">ภาษาไทย</a>
-      <a href="https://github.com/daisy-technology/pollen">GitHub</a>
-    </nav>
-  </div>
-</header>
-
-<main id="main">
-  <div class="hero">
-    <div class="wrap">
-      <h1>The whole world in 43&nbsp;MB</h1>
-      <div>
-        <p>An open-source map that works offline, with full detail only where you need it.</p>
-        <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/daisy-technology/pollen">View on GitHub</a>
-          <a class="btn btn-line" href="#install">Install</a>
-        </div>
+<a class="skip" href="#city">Skip to content</a>
+<main>
+  <section class="dive">
+    <div class="stage">
+      <header>
+        <a class="logo" href="./"><img src="img/logo.svg" width="34" height="34" alt="">pollen</a>
+        <a class="wide" href="#city">Your city</a>
+        <a class="wide" href="#run">Run it</a>
+        <a href="demo/">Map</a>
+        <a href="https://github.com/daisy-technology/pollen">GitHub</a>
+        <nav class="lang" aria-label="Language"><a href="./" lang="en" aria-label="English (EN)" aria-current="true">EN</a><a href="th/" lang="th">ไทย</a></nav>
+      </header>
+      <div class="top"><h1>The planet down to one Bangkok street, offline</h1><p>Press a slice, then move the map.</p></div>
+      <div class="slices"><ol>
+        <li class="file" data-zoom="2" style="--i: 0; --from: -1; --shot: url(img/z2.webp)">
+          <div class="info"><b>43.1 MB</b><span>The world</span><p>Countries, cities, land and sea. One file on your device covers the whole planet.</p></div>
+          <a class="pic" href="#zoom-2" aria-label="Open zoom 2: the world"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 2</span><i class="dot"></i></span></a>
+        </li>
+        <li data-zoom="5" style="--i: 1; --from: 1; --shot: url(img/z5.webp)">
+          <div class="info"><span>Same 43.1 MB file</span><p>The world file goes this far. It is stretched no further: the next file takes over at zoom 7.</p></div>
+          <a class="pic" href="#zoom-5" aria-label="Open zoom 5: the world, closer"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 5</span><i class="dot"></i></span></a>
+        </li>
+        <li class="file" data-zoom="8" style="--i: 2; --from: -1; --shot: url(img/z8.webp)">
+          <div class="info"><b>20.9 MB</b><span>Thailand</span><p>Main roads and towns, so the map never goes blank between the country and the city.</p></div>
+          <a class="pic" href="#zoom-8" aria-label="Open zoom 8: Thailand"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 8</span><i class="dot"></i></span></a>
+        </li>
+        <li class="file" data-zoom="12" style="--i: 3; --from: 1; --shot: url(img/z12.webp)">
+          <div class="info"><b>45.5 MB</b><span>Bangkok</span><p>Streets, canals and buildings from zoom 11, named in Thai first.</p></div>
+          <a class="pic" href="#zoom-12" aria-label="Open zoom 12: Bangkok"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 12</span><i class="dot"></i></span></a>
+        </li>
+        <li data-zoom="16" style="--i: 4; --from: -1; --shot: url(img/z16.webp)">
+          <div class="info"><span>Same 45.5 MB file</span><p><span class='touch'>Move it with two fingers</span><span class='mouse'>Drag it around</span>, then turn off your Wi&#8209;Fi. The streets you have opened keep drawing.</p></div>
+          <a class="pic" href="#zoom-16" aria-label="Open zoom 16: Bangkok streets"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 16</span><i class="dot"></i></span></a>
+        </li>
+      </ol>
+      <div class="map"><iframe data-src="demo/?embed" title="Live pollen map"></iframe></div>
       </div>
     </div>
-  </div>
+    <i id="zoom-2" style="--n: 1"></i>
+    <i id="zoom-5" style="--n: 2"></i>
+    <i id="zoom-8" style="--n: 3"></i>
+    <i id="zoom-12" style="--n: 4"></i>
+    <i id="zoom-16" style="--n: 5"></i>
+  </section>
 
-  <div class="map"><iframe id="map" src="demo/?embed" title="Live pollen map"></iframe></div>
-
-  <div class="scale">
-    <div class="wrap">
-      <div class="stops">
-        <button class="btn" type="button" data-lng="0" data-lat="0" data-zoom="1" hidden>World</button>
-        <button class="btn" type="button" data-lng="100.5018" data-lat="13.7563" data-zoom="6" hidden>Thailand</button>
-        <button class="btn" type="button" data-lng="100.5018" data-lat="13.7563" data-zoom="12" hidden>Bangkok</button>
-        <button class="btn" type="button" data-lng="100.4930" data-lat="13.7520" data-zoom="16" hidden>Street</button>
-        <a href="demo/">Open full screen</a>
-        <span class="readout" id="readout"></span>
-      </div>
-      <div class="files" id="files">
-        <div class="pin" id="pin" hidden></div>
-      </div>
-    </div>
-  </div>
-
-  <section class="region" aria-labelledby="region-title">
-    <div class="wrap">
-      <figure>
-        <img src="img/chiangmai.jpg" width="1440" height="900" loading="lazy" alt="Chiang Mai's square old city and moat, with street names in Thai and place names in Thai and English">
-        <figcaption>Chiang Mai, cut with this command</figcaption>
-      </figure>
-      <div>
-        <h2 id="region-title">Swap Bangkok for your own city</h2>
-        <p>Give it a bounding box. It downloads only that area from the latest Protomaps build. Chiang Mai is 2.9&nbsp;MB.</p>
-        <div class="cmd"><pre tabindex="0" aria-label="Commands to cut a region"><code>OUTPUT_NAME=chiangmai MAXZOOM=14 \
+  <section class="city" id="city">
+    <div>
+      <h2>Cut a slice for your city</h2>
+      <p>Chiang Mai’s old city takes 2.9&nbsp;MB.</p>
+      <div class="cmd"><code>OUTPUT_NAME=chiangmai MAXZOOM=14 \
   BBOX=98.90,18.70,99.05,18.85 \
-  bash scripts/fetch-region.sh
-
-POLLEN_REGION_FILE=data/chiangmai.pmtiles \
-  bash scripts/check.sh dev</code></pre><button type="button" aria-label="Copy region commands">Copy</button></div>
-      </div>
+  bash scripts/fetch-region.sh</code><button type="button" data-done="Copied">Copy</button></div>
     </div>
   </section>
 
-  <section class="offline" aria-labelledby="offline-title">
-    <div class="wrap">
-      <div>
-        <h2 id="offline-title">Lose the network, keep the map</h2>
-        <p>Places you've viewed stay in the browser, up to 100&nbsp;MB. Try it: fly to Bangkok above, then turn off your Wi-Fi and keep looking around the same streets.</p>
-      </div>
-      <figure>
-        <img src="img/offline.jpg" width="1440" height="900" loading="lazy" alt="Central Bangkok drawn in full, with roads, canals and labels, while the map files are blocked">
-        <figcaption>Bangkok, reloaded with all map files blocked</figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section class="tools" aria-labelledby="tools-title">
-    <div class="wrap">
-      <h2 id="tools-title">Tools for keeping it small</h2>
-
-      <div class="tool">
-        <div>
-          <h3>See what fills a file</h3>
-          <p>Bytes and features for every layer, before compression.</p>
-        </div>
-        <div class="cmd"><pre tabindex="0" aria-label="Command to list layers"><code>cargo run --release -p pollen-cli -- \
-  layers data/world.pmtiles</code></pre><button type="button" aria-label="Copy layers command">Copy</button></div>
-        <div class="bars wide">
-          <table>
-            <caption>World</caption>
-            <tbody>
-              <tr><th scope="row">landuse</th><td><div style="--v:39.6">39.6%</div></td></tr>
-              <tr><th scope="row">water</th><td><div style="--v:17.9">17.9%</div></td></tr>
-              <tr><th scope="row">landcover</th><td><div style="--v:16.3">16.3%</div></td></tr>
-              <tr><th scope="row">places</th><td><div style="--v:13.4">13.4%</div></td></tr>
-            </tbody>
-          </table>
-          <table>
-            <caption>Bangkok</caption>
-            <tbody>
-              <tr><th scope="row">roads</th><td><div style="--v:38.2">38.2%</div></td></tr>
-              <tr><th scope="row">buildings</th><td><div style="--v:30">30.0%</div></td></tr>
-              <tr><th scope="row">landuse</th><td><div style="--v:11.6">11.6%</div></td></tr>
-              <tr><th scope="row">pois</th><td><div style="--v:10.6">10.6%</div></td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="tool">
-        <div>
-          <h3>Drop what the map never draws</h3>
-          <p><code>slim</code> removes data the style doesn't read. The picture stays the same. Cutting a zoom level saves far more, but you can see it.</p>
-        </div>
-        <div class="cmd"><pre tabindex="0" aria-label="Command to slim a file"><code>cargo run --release -p pollen-cli -- slim \
+  <section class="thin">
+    <h2>The same picture from a smaller file</h2>
+    <ol>
+      <li style="--mb: 43.1"><img src="img/thailand.webp" width="960" height="640" alt="" loading="lazy"><b>43.1 MB</b><span>As downloaded</span></li>
+      <li style="--mb: 39.1"><img src="img/thailand.webp" width="960" height="640" alt="" loading="lazy"><b>39.1 MB</b><span>After slim, same picture</span></li>
+      <li style="--mb: 14.5"><img src="img/thailand-z5.webp" width="960" height="640" alt="" loading="lazy"><b>14.5 MB</b><span>Cut at zoom 5, fewer names</span></li>
+    </ol>
+    <div class="cmd"><code>cargo run --release -p pollen-cli -- slim \
   data/world.pmtiles data/world.slim.pmtiles \
-  --keep tools/slim/style-usage.tsv</code></pre><button type="button" aria-label="Copy slim command">Copy</button></div>
-        <div class="trio wide">
-          <figure><img src="img/thai-original.jpg" width="960" height="720" loading="lazy" alt="Eastern Thailand at zoom 6 from the original file"><figcaption><strong>43.1 MB</strong>Original</figcaption></figure>
-          <figure><img src="img/thai-slim.jpg" width="960" height="720" loading="lazy" alt="Eastern Thailand at zoom 6 from the slimmed file, identical to the original"><figcaption><strong>39.1 MB</strong>Slimmed, identical picture</figcaption></figure>
-          <figure><img src="img/thai-z5.jpg" width="960" height="720" loading="lazy" alt="Eastern Thailand at zoom 6 from a file cut at zoom 5, with fewer labels and roads"><figcaption><strong>14.5 MB</strong>Cut at zoom 5, fewer labels and roads</figcaption></figure>
-        </div>
-      </div>
-
-      <div class="tool">
-        <div>
-          <h3>Catch a slowdown</h3>
-          <p>The bench runs the app in a real browser and compares it with the saved baseline.</p>
-          <div class="cmd"><pre tabindex="0" aria-label="Command to run the bench"><code>bash scripts/check.sh bench</code></pre><button type="button" aria-label="Copy bench command">Copy</button></div>
-        </div>
-        <div>
-          <dl class="nums">
-            <div><dt>world ready, cold start</dt><dd>1.76 s</dd></div>
-            <div><dt>jump to Bangkok</dt><dd>1.04 s</dd></div>
-            <div><dt>while panning</dt><dd>60 fps</dd></div>
-          </dl>
-          <p class="note">Median of 5 runs in Chrome on one Windows PC, with the files on the same machine. Over a network, add download time. <a href="https://github.com/daisy-technology/pollen/blob/main/docs/perf-baseline.md">Full baseline (Thai)</a></p>
-        </div>
-      </div>
-    </div>
+  --keep tools/slim/style-usage.tsv</code><button type="button" data-done="Copied">Copy</button></div>
   </section>
 
-  <section class="install" id="install" aria-labelledby="install-title">
-    <div class="wrap">
-      <div>
-        <h2 id="install-title">Run it on your machine</h2>
-        <p>Needs Node 22+, Rust 1.88+ and a Chromium-family browser. Downloads about 120&nbsp;MB of map data, fonts and icons.</p>
-        <p>Want to change something? Read the <a href="https://github.com/daisy-technology/pollen/blob/main/CONTRIBUTING.md">contributing guide</a>.</p>
-      </div>
-      <div class="cmd"><pre tabindex="0" aria-label="Install commands"><code>git clone https://github.com/daisy-technology/pollen
+  <section class="run" id="run">
+    <h2>Run it on your machine</h2>
+    <div>
+      <p>Node 22+, Rust 1.88+, a Chromium browser, 120&nbsp;MB.</p>
+      <div class="cmd"><code>git clone https://github.com/daisy-technology/pollen
 cd pollen
 bash scripts/fetch-world.sh
 bash scripts/fetch-thailand.sh
 bash scripts/fetch-region.sh
 bash scripts/check.sh setup
-bash scripts/check.sh dev</code></pre><button type="button" aria-label="Copy install commands">Copy</button></div>
+bash scripts/check.sh dev</code><button type="button" data-done="Copied">Copy</button></div>
     </div>
   </section>
 </main>
-
 <footer>
-  <div class="wrap">
-    <span>Code: <a href="https://github.com/daisy-technology/pollen/blob/main/LICENSE">MIT</a></span>
-    <span>Map data (ODbL): © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></span>
-    <span>Built with <a href="https://maplibre.org/">MapLibre</a> and <a href="https://protomaps.com/">Protomaps</a></span>
-  </div>
+  <a href="https://github.com/daisy-technology/pollen">GitHub</a>
+  <a href="https://github.com/daisy-technology/pollen/blob/main/README.md">README</a>
+  <a href="https://github.com/daisy-technology/pollen/blob/main/CONTRIBUTING.md">Contributing</a>
+  <a href="https://github.com/daisy-technology/pollen/blob/main/LICENSE">Code: MIT</a>
+  <a href="https://www.openstreetmap.org/copyright">Map data © OpenStreetMap contributors, ODbL</a>
 </footer>
-
-<script>
-for (const button of document.querySelectorAll('.cmd button')) {
-  button.addEventListener('click', async () => {
-    const code = button.previousElementSibling;
-    try {
-      await navigator.clipboard.writeText(code.textContent);
-      button.textContent = 'Copied';
-    } catch {
-      getSelection().selectAllChildren(code);
-      button.textContent = 'Selected';
-    }
-    setTimeout(() => { button.textContent = 'Copy'; }, 1600);
-  });
-}
-
-const SCALE_MAX = 16;
-const frame = document.getElementById('map');
-const readout = document.getElementById('readout');
-const pin = document.getElementById('pin');
-const filesEl = document.getElementById('files');
-
-const covers = ({ bounds: [west, south, east, north] }, { lng, lat }) =>
-  lng >= west && lng <= east && lat >= south && lat <= north;
-
-function drawFile({ label, size, start, end, maxZoom }) {
-  const box = document.createElement('div');
-  box.className = 'file';
-  box.style.gridColumn = `${start + 1} / ${Math.min(end ?? SCALE_MAX, SCALE_MAX) + 1}`;
-  const amount = document.createElement('strong');
-  amount.textContent = size ? `${(size / 1048576).toFixed(1)} MB` : 'Cached';
-  const name = document.createElement('span');
-  name.textContent = `${label.en}, zoom ${start}–${maxZoom}`;
-  box.append(amount, name);
-  return box;
-}
-
-function connect(map, maps) {
-  const stops = document.querySelectorAll('[data-zoom]');
-  const boxes = maps.map(drawFile);
-  filesEl.style.setProperty('--stops', SCALE_MAX);
-  filesEl.prepend(...boxes);
-  const draw = () => {
-    const zoom = map.getZoom();
-    const { lng, lat } = map.getCenter().wrap();
-    const active = maps.findLastIndex((file) => zoom >= file.start && covers(file, { lng, lat }));
-    const noDetail = active >= 0 && zoom >= (maps[active].end ?? Infinity);
-    pin.style.setProperty('--z', Math.min(Math.max(zoom, 0), SCALE_MAX) / SCALE_MAX);
-    boxes.forEach((box, index) => box.classList.toggle('on', index === active));
-    readout.textContent = `Zoom ${zoom.toFixed(1)}` + (noDetail ? ', no detail file here' : '');
-    for (const stop of stops) {
-      const { lng: stopLng, lat: stopLat, zoom: stopZoom } = stop.dataset;
-      const here = Math.abs(zoom - stopZoom) < 0.05 && Math.abs(lng - stopLng) < 0.01 && Math.abs(lat - stopLat) < 0.01;
-      stop.setAttribute('aria-pressed', here);
-    }
-  };
-  map.on('move', draw);
-  draw();
-  pin.hidden = false;
-  for (const stop of stops) {
-    stop.hidden = false;
-    stop.addEventListener('click', () => {
-      map.flyTo({ center: [+stop.dataset.lng, +stop.dataset.lat], zoom: +stop.dataset.zoom });
-    });
-  }
-}
-
-const waitForMap = setInterval(() => {
-  const { __map: map, __maps: maps } = frame.contentWindow ?? {};
-  if (!map || !maps) return;
-  clearInterval(waitForMap);
-  connect(map, maps);
-}, 200);
-</script>
 </body>
 </html>
