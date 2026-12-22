@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pollen: the whole world in 43 MB</title>
-<meta name="description" content="An open-source OpenStreetMap world map that opens fast, works offline and fits in under 100 MB. MapLibre and PMTiles, with a Rust CLI to measure and shrink map files.">
+<meta name="description" content="An open-source OpenStreetMap world map that opens fast, works offline and fits in under 110 MB. MapLibre and PMTiles, with a Rust CLI to measure and shrink map files.">
 <meta property="og:title" content="pollen: the whole world in 43 MB">
 <meta property="og:description" content="An open-source world map that works offline, with full detail only where you need it.">
 <meta property="og:image" content="https://daisy-technology.github.io/pollen/img/bangkok.jpg">
@@ -62,7 +62,7 @@ h1 { font-size: clamp(42px, 6.4vw, 88px); line-height: .98; letter-spacing: -.03
 .stops [hidden] { display: none; }
 .readout { margin-left: auto; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
 .stops a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; }
-.files { position: relative; display: grid; grid-template-columns: 7fr 9fr; gap: 0; }
+.files { position: relative; display: grid; grid-template-columns: 7fr 4fr 5fr; gap: 0; }
 .file { padding: 18px 14px 10px; background: var(--mist); border-top: 6px solid var(--line); min-width: 0; }
 .file + .file { border-left: 2px solid var(--paper); }
 .file strong { display: block; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; }
@@ -127,8 +127,8 @@ footer span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0
   .map { height: 46svh; min-height: 300px; }
   .stops { gap: 6px; }
   .stops .btn { padding: 0 11px; font-size: 15px; }
-  .file { padding: 18px 10px 10px; }
-  .file strong { font-size: 22px; }
+  .file { padding: 18px 8px 10px; }
+  .file strong { font-size: 17px; white-space: nowrap; }
   .file span { font-size: 14px; display: block; line-height: 1.35; }
   .region .wrap, .offline .wrap, .tool, .install .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .region figure, .offline figure { order: 1; }
@@ -187,7 +187,8 @@ footer span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0
       </div>
       <div class="files">
         <div class="file" id="file-world"><strong>43.1 MB</strong><span>Whole world, zoom 0–6</span></div>
-        <div class="file" id="file-region"><strong>45.5 MB</strong><span>Bangkok, zoom 7–15</span></div>
+        <div class="file" id="file-thailand"><strong>20.9 MB</strong><span>Thailand, zoom 7–10</span></div>
+        <div class="file" id="file-region"><strong>45.5 MB</strong><span>Bangkok, zoom 11–15</span></div>
         <div class="pin" id="pin" hidden></div>
       </div>
     </div>
@@ -220,7 +221,7 @@ POLLEN_REGION_FILE=data/chiangmai.pmtiles \
       </div>
       <figure>
         <img src="img/offline.jpg" width="1440" height="900" loading="lazy" alt="Central Bangkok drawn in full, with roads, canals and labels, while the map files are blocked">
-        <figcaption>Bangkok, reloaded with both map files blocked</figcaption>
+        <figcaption>Bangkok, reloaded with all map files blocked</figcaption>
       </figure>
     </div>
   </section>
@@ -295,12 +296,13 @@ POLLEN_REGION_FILE=data/chiangmai.pmtiles \
     <div class="wrap">
       <div>
         <h2 id="install-title">Run it on your machine</h2>
-        <p>Needs Node 22+, Rust 1.88+ and a Chromium-family browser. Downloads about 100&nbsp;MB of map data, fonts and icons.</p>
+        <p>Needs Node 22+, Rust 1.88+ and a Chromium-family browser. Downloads about 120&nbsp;MB of map data, fonts and icons.</p>
         <p>Want to change something? Read the <a href="https://github.com/daisy-technology/pollen/blob/main/CONTRIBUTING.md">contributing guide</a>.</p>
       </div>
       <div class="cmd"><pre tabindex="0" aria-label="Install commands"><code>git clone https://github.com/daisy-technology/pollen
 cd pollen
 bash scripts/fetch-world.sh
+bash scripts/fetch-thailand.sh
 bash scripts/fetch-region.sh
 bash scripts/check.sh setup
 bash scripts/check.sh dev</code></pre><button type="button" aria-label="Copy install commands">Copy</button></div>
@@ -332,24 +334,28 @@ for (const button of document.querySelectorAll('.cmd button')) {
 }
 
 const SCALE_MAX = 16;
-const REGION_MIN_ZOOM = 7;
-const [WEST, SOUTH, EAST, NORTH] = [100.30, 13.45, 100.95, 14.05];
+const THAILAND = { minZoom: 7, box: [97.3, 5.6, 105.7, 20.5] };
+const BANGKOK = { minZoom: 11, box: [100.30, 13.45, 100.95, 14.05] };
+const covers = ({ box: [west, south, east, north] }, { lng, lat }) =>
+  lng >= west && lng <= east && lat >= south && lat <= north;
 const frame = document.getElementById('map');
 const readout = document.getElementById('readout');
 const pin = document.getElementById('pin');
-const files = { world: document.getElementById('file-world'), region: document.getElementById('file-region') };
+const files = { world: document.getElementById('file-world'), thailand: document.getElementById('file-thailand'), region: document.getElementById('file-region') };
 
 function connect(map) {
   const stops = document.querySelectorAll('[data-zoom]');
   const draw = () => {
     const zoom = map.getZoom();
     const { lng, lat } = map.getCenter().wrap();
-    const inRegion = lng >= WEST && lng <= EAST && lat >= SOUTH && lat <= NORTH;
-    const region = zoom >= REGION_MIN_ZOOM && inRegion;
+    const region = zoom >= BANGKOK.minZoom && covers(BANGKOK, { lng, lat });
+    const thailand = !region && zoom >= THAILAND.minZoom && covers(THAILAND, { lng, lat });
+    const noDetail = !region && zoom >= (thailand ? BANGKOK.minZoom : THAILAND.minZoom);
     pin.style.setProperty('--z', Math.min(Math.max(zoom, 0), SCALE_MAX) / SCALE_MAX);
     files.region.classList.toggle('on', region);
-    files.world.classList.toggle('on', !region);
-    readout.textContent = `Zoom ${zoom.toFixed(1)}` + (zoom >= REGION_MIN_ZOOM && !inRegion ? ', no detail file here' : '');
+    files.thailand.classList.toggle('on', thailand);
+    files.world.classList.toggle('on', !region && !thailand);
+    readout.textContent = `Zoom ${zoom.toFixed(1)}` + (noDetail ? ', no detail file here' : '');
     for (const stop of stops) {
       const { lng: stopLng, lat: stopLat, zoom: stopZoom } = stop.dataset;
       const here = Math.abs(zoom - stopZoom) < 0.05 && Math.abs(lng - stopLng) < 0.01 && Math.abs(lat - stopLat) < 0.01;

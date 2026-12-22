@@ -185,6 +185,8 @@ try {
     console.log(`\n[compare] กำลังรัน ${rc.title}...`);
     process.env.POLLEN_WORLD_FILE = rc.world;
     process.env.POLLEN_REGION_FILE = rc.region;
+    // ปิดไฟล์ประเทศไทย ให้ไฟล์ region ที่กำลังเทียบเป็นตัววาดตั้งแต่ zoom 7
+    process.env.POLLEN_THAILAND_FILE = 'data/disabled-for-compare.pmtiles';
 
     currentServer = await createServer({
       configFile: path.resolve(webRoot, 'vite.config.ts'),

@@ -6,7 +6,7 @@ import { ADDED_POI_COLORS, buildLayers, flavor } from '../src/map-style.mjs';
 import { ICON_KINDS } from '../src/poi-icons.mjs';
 
 const MIN_CONTRAST = 4.5;
-const style = buildLayers({ region: true });
+const style = buildLayers({ thailand: true, region: true, regionInThailand: true });
 const layer = (id) => style.find((l) => l.id === id);
 const stockLayer = (id) => layers('region', namedFlavor('light'), { lang: 'th' }).find((l) => l.id === id);
 
@@ -34,6 +34,15 @@ for (const other of [
 ]) {
   assert.equal(label(locality, other), label(stockLayer('places_locality'), other));
 }
+
+const drawsNamesOrLines = (layers, source, zoom) =>
+  layers.some((l) => l.source === source && l.type !== 'fill' && (l.minzoom ?? 0) <= zoom && zoom < (l.maxzoom ?? 24));
+const sourcesAt = (layers, zoom) => ['world', 'thailand', 'region'].filter((s) => drawsNamesOrLines(layers, s, zoom));
+assert.deepEqual([5, 8, 12].map((zoom) => sourcesAt(style, zoom)), [['world'], ['thailand'], ['region']]);
+const withoutThailand = buildLayers({ thailand: false, region: true, regionInThailand: false });
+assert.deepEqual([5, 8, 12].map((zoom) => sourcesAt(withoutThailand, zoom)), [['world'], ['region'], ['region']]);
+const cityElsewhere = buildLayers({ thailand: true, region: true, regionInThailand: false });
+assert.ok(drawsNamesOrLines(cityElsewhere, 'region', 8));
 
 const roadColors = ['region_roads_highway', 'region_roads_major', 'region_roads_minor_service'].map(
   (id) => layer(id).paint['line-color'],
