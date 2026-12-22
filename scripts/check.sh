@@ -79,6 +79,8 @@ run_test() {
   (cd "${ROOT_DIR}" && node tools/cache/test.mjs)
   echo "กำลังรันการทดสอบตัวเลือก browser (tools/browser)..."
   (cd "${ROOT_DIR}" && node tools/browser/test.mjs)
+  echo "กำลังรันการทดสอบ style ของแผนที่..."
+  (cd "${WEB_DIR}" && node tests/map-style.mjs)
   echo "กำลังรัน typecheck สำหรับ apps/web..."
   (cd "${WEB_DIR}" && npm run typecheck)
   echo "กำลังรัน smoke test สำหรับ apps/web..."
