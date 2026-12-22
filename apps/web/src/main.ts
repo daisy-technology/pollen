@@ -4,7 +4,8 @@ import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol, PMTiles, EtagMismatch } from 'pmtiles';
 import { TileCache, CachedSource } from 'pollen-cache';
-import { buildLayers } from './map-style.mjs';
+import { ADDED_POI_COLORS, buildLayers } from './map-style.mjs';
+import { loadPoiIcons } from './poi-icons.mjs';
 
 declare global {
   interface Window {
@@ -236,6 +237,8 @@ async function initMap() {
 
   const isCompare = new URLSearchParams(window.location.search).has('compare');
 
+  const poiIcons = await loadPoiIcons(ADDED_POI_COLORS);
+
   const map = new maplibregl.Map({
     container: 'map',
     style,
@@ -249,6 +252,10 @@ async function initMap() {
   });
 
   window.__map = map;
+
+  map.once('style.load', () => {
+    for (const { id, image, options } of poiIcons) map.addImage(id, image, options);
+  });
 
   map.on('error', (e) => {
     console.error('Map error:', e);

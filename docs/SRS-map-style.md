@@ -1,6 +1,6 @@
 # SRS: map style and OpenStreetMap data
 
-Status: draft for approval, 22 December 2026. No code written yet.
+Status: approved 22 December 2026. Part 1 is issue #24, part 2 is issue #25.
 
 ## 1. Purpose
 
@@ -36,7 +36,7 @@ Out of scope: dark mode, 3D buildings (only 28,848 of 598,789 building features 
 
 | ID | Requirement |
 |---|---|
-| FR-1 | Names in Thai script show Thai first, with English below at 80% size. If English is missing or identical, only one line shows |
+| FR-1 | Names in Thai script show Thai first, with English below at 80% size. If English is missing or identical, only one line shows. Names along roads and rivers show Thai only |
 | FR-2 | Names in other scripts keep today's behavior |
 | FR-3 | Highways, major roads and minor roads have three different fill colors |
 | FR-4 | Text colors reach 4.5:1 against land, and ocean labels reach 4.5:1 against water |
@@ -104,7 +104,7 @@ Also check by eye at zoom 5, 8, 12, 15 and 16.5. Run `check.sh bench` before and
 ## 7. Risks
 
 - **POI crowding:** ten more kinds compete with restaurants for space. `min_zoom` in the data already delays most banks and hotels to zoom 15 or 16. If hospitals or temples still lose out, give them a higher symbol priority.
-- **Curved road labels:** two-line Thai labels on bends showed uneven spacing in the prototype. If that remains, road labels show Thai only.
+- **Curved road labels:** two-line Thai labels on bends had uneven spacing, so names along roads and rivers show Thai only. English road names are no longer shown where a Thai name exists.
 - **Province labels:** their text depends on zoom, so the shared label rule breaks them. They need a rule of their own.
 - **Outside Bangkok above zoom 10:** roads and labels still stop there. Part 2 moves the limit from zoom 7 to zoom 11; it does not remove it.
 
@@ -112,5 +112,5 @@ Also check by eye at zoom 5, 8, 12, 15 and 16.5. Run `check.sh bench` before and
 
 - Labels are Thai-first everywhere, including the map embedded in the English showcase page. English stays on the second line.
 - Places of worship share one neutral icon, because the data mixes Buddhist, Chinese, Hindu, Muslim and Christian sites.
-- Work starts after #22 merges, since both change `main.ts` and the site screenshots.
+- Work is stacked on the #22 branch, since both change `main.ts` and the site screenshots. #22 merges first.
 - Each part gets its own issue and branch from `develop`, as `CONTRIBUTING.md` requires.
