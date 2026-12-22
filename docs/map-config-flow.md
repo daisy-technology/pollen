@@ -14,7 +14,7 @@ flowchart TD
   G -- no --> I[Start at its own min zoom]
   H --> J{Does a finer map overlap it?}
   I --> J
-  J -- yes --> K[Lines and names stop after its max zoom]
+  J -- yes --> K[Lines and names stop where the finer map starts]
   J -- no --> L[Lines and names keep going]
   K --> M[Build sources, layers and one button per map]
   L --> M
@@ -57,6 +57,7 @@ Edit `font`, then run `bash scripts/fetch-assets.sh`. The font needs a file for 
 | Thailand missing | Bangkok starts at 7 |
 | City outside Thailand | Starts at its own min zoom |
 | Two cities that don't overlap | Neither cuts off the other's names |
+| World cut at zoom 5, Thailand from 7 | World names keep going until Thailand starts |
 | World only | World names keep going past zoom 7 |
 | Maps listed in any order | Same result |
 | Required file missing or damaged | Map stops with a message |
