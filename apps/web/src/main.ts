@@ -2,9 +2,10 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { Protocol, PMTiles, EtagMismatch, type Header } from 'pmtiles';
+import { Protocol, PMTiles, EtagMismatch } from 'pmtiles';
 import { TileCache, CachedSource } from 'pollen-cache';
-import { ADDED_POI_COLORS, buildLayers } from './map-style.mjs';
+import config from './map.config.json' with { type: 'json' };
+import { buildLayers, planMaps, poiColors, type MapFile, type PlannedMap } from './map-style.mjs';
 import { loadPoiIcons } from './poi-icons.mjs';
 
 declare global {
@@ -14,8 +15,25 @@ declare global {
     __mapErrors?: string[];
     __tileCache?: TileCache;
     __clearCache?: () => Promise<void>;
+    __maps?: (LoadedMap & PlannedMap)[];
   }
 }
+
+type Label = Record<string, string>;
+interface MapConfig {
+  id: string;
+  label: Label;
+  required?: boolean;
+  view?: { center: number[]; zoom: number };
+}
+interface LoadedMap extends MapFile {
+  label: Label;
+  size?: number;
+  view?: MapConfig['view'];
+}
+
+const { font, lang } = config;
+const mapConfigs: MapConfig[] = config.maps;
 
 window.__mapReady = false;
 window.__mapErrors = [];
@@ -27,9 +45,8 @@ const protocol = new Protocol();
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 maplibregl.addProtocol('pmtiles', protocol.tile);
 
-// ระบบแคชข้อมูลไทล์และช่วงไบต์ พร้อมเพดาน 100 MB
 const tileCache = new TileCache({
-  maxBytes: 100 * 1024 * 1024,
+  maxBytes: config.cacheMaxMB * 1024 * 1024,
 });
 window.__tileCache = tileCache;
 
@@ -118,39 +135,30 @@ async function checkPMTilesAvailable(url: string, cache?: TileCache): Promise<{ 
   return await checkFromCache();
 }
 
-const contains = (outer: Header, inner: Header): boolean =>
-  outer.minLon <= inner.minLon && outer.minLat <= inner.minLat && outer.maxLon >= inner.maxLon && outer.maxLat >= inner.maxLat;
+const fontUrl = (file: string): string => appUrl(`assets/fonts/${font.family}/${file}`);
+
+async function loadPageFont(): Promise<void> {
+  const face = new FontFace(font.family, `url("${fontUrl(Object.values(font.faces)[0])}")`);
+  document.fonts.add(face);
+  document.documentElement.style.setProperty('--font', `"${font.family}"`);
+  await face.load();
+}
 
 async function initMap() {
   const statusMsgEl = document.getElementById('status-message');
   const regionNoticeEl = document.getElementById('region-notice');
 
-  let regionAvailable = false;
-  let regionStatus: { exists: boolean; valid: boolean; size?: number } = { exists: false, valid: false };
-  let worldStatus: { exists: boolean; valid: boolean; size?: number } = { exists: false, valid: false };
-
-  // ลงทะเบียน CachedSource ให้กับ protocol ตั้งแต่เริ่มต้น เพื่อให้พร้อมตอบสนองแม้จะออฟไลน์
-  const worldUrl = appUrl('world.pmtiles');
-  const worldSource = new CachedSource(worldUrl, tileCache, { EtagMismatchClass: EtagMismatch });
-  const worldPMTiles = new PMTiles(worldSource);
-  protocol.add(worldPMTiles);
-
-  const regionUrl = appUrl('region.pmtiles');
-  const regionSource = new CachedSource(regionUrl, tileCache, { EtagMismatchClass: EtagMismatch });
-  const regionPMTiles = new PMTiles(regionSource);
-  protocol.add(regionPMTiles);
-
-  const thailandPMTiles = new PMTiles(
-    new CachedSource(appUrl('thailand.pmtiles'), tileCache, { EtagMismatchClass: EtagMismatch }),
+  const files = await Promise.all(
+    mapConfigs.map(async (map) => {
+      const file = `${map.id}.pmtiles`;
+      const archive = new PMTiles(new CachedSource(appUrl(file), tileCache, { EtagMismatchClass: EtagMismatch }));
+      protocol.add(archive);
+      return { map, file, archive, status: await checkPMTilesAvailable(file, tileCache) };
+    }),
   );
-  protocol.add(thailandPMTiles);
-
-  const [worldChecked, thailandStatus, regionChecked] = await Promise.all(
-    ['world.pmtiles', 'thailand.pmtiles', 'region.pmtiles'].map((file) => checkPMTilesAvailable(file, tileCache)),
-  );
-  worldStatus = worldChecked;
-  regionStatus = regionChecked;
-  const thailandAvailable = thailandStatus.exists && thailandStatus.valid;
+  const usable = files.filter(({ status }) => status.exists && status.valid);
+  const missing = files.filter(({ status }) => !status.exists);
+  const damaged = files.filter(({ status }) => status.exists && !status.valid);
 
   const sizeText = ({ exists, valid, size }: { exists: boolean; valid: boolean; size?: number }): string => {
     if (!exists) return 'ไม่มี';
@@ -160,24 +168,30 @@ async function initMap() {
 
   async function getStorageInfoText(): Promise<string> {
     const stats = await tileCache.getStats();
-    const cacheMb = (stats.totalBytes / (1024 * 1024)).toFixed(1);
-    return `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก ${sizeText(worldStatus)} · ประเทศไทย ${sizeText(thailandStatus)} · กรุงเทพฯ ${sizeText(regionStatus)} · แคช ${cacheMb} MB`;
+    const sizes = files.map(({ map, status }) => `${map.label[lang]} ${sizeText(status)}`);
+    const cacheSize = `แคช ${(stats.totalBytes / (1024 * 1024)).toFixed(1)} MB`;
+    return `ข้อมูลแผนที่ในเครื่อง: ${[...sizes, cacheSize].join(' · ')}`;
+  }
+
+  function showLines(element: HTMLElement, lines: string[]) {
+    element.replaceChildren(
+      ...lines.map((line) => {
+        const row = document.createElement('div');
+        row.textContent = line;
+        return row;
+      }),
+    );
+    element.style.display = 'block';
   }
 
   async function updateStorageNotice() {
-    const infoText = await getStorageInfoText();
-    if (regionNoticeEl) {
-      if (regionAvailable) {
-        regionNoticeEl.textContent = infoText;
-      } else if (!regionStatus.exists) {
-        regionNoticeEl.innerHTML = `<div>ยังไม่มีข้อมูลละเอียด</div><div style="margin-top: 4px;">${infoText}</div>`;
-      } else if (!regionStatus.valid) {
-        regionNoticeEl.innerHTML = `<div>ไฟล์ข้อมูลละเอียด region.pmtiles เสียหาย</div><div style="margin-top: 4px;">${infoText}</div>`;
-      } else {
-        regionNoticeEl.textContent = infoText;
-      }
-      regionNoticeEl.style.display = isEmbed && regionAvailable ? 'none' : 'block';
-    }
+    if (!regionNoticeEl) return;
+    showLines(regionNoticeEl, [
+      ...missing.map(({ map }) => `ยังไม่มีข้อมูลละเอียด: ${map.label[lang]}`),
+      ...damaged.map(({ file }) => `ไฟล์ข้อมูลละเอียด ${file} เสียหาย`),
+      await getStorageInfoText(),
+    ]);
+    if (isEmbed && usable.length === files.length) regionNoticeEl.style.display = 'none';
   }
 
   window.__clearCache = async () => {
@@ -196,77 +210,66 @@ async function initMap() {
     });
   }
 
-  const initialStorageInfo = await getStorageInfoText();
-
-  if (!worldStatus.exists) {
-    if (statusMsgEl) {
-      statusMsgEl.innerHTML = `<div>ยังไม่มีไฟล์แผนที่ — รัน bash scripts/fetch-world.sh</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${initialStorageInfo}</div>`;
-      statusMsgEl.style.display = 'block';
-    }
+  const blocked = files.find((entry) => entry.map.required && !usable.includes(entry));
+  if (blocked) {
+    const reason = blocked.status.exists
+      ? `ไฟล์แผนที่ ${blocked.file} เสียหาย หรือรูปแบบไม่ถูกต้อง`
+      : `ยังไม่มีไฟล์แผนที่ — รัน bash scripts/fetch-${blocked.map.id}.sh`;
+    if (statusMsgEl) showLines(statusMsgEl, [reason, await getStorageInfoText()]);
     return;
-  }
-  if (!worldStatus.valid) {
-    if (statusMsgEl) {
-      statusMsgEl.innerHTML = `<div>ไฟล์แผนที่ world.pmtiles เสียหาย หรือรูปแบบไม่ถูกต้อง</div><div style="margin-top: 6px; font-size: 13px; font-weight: normal;">${initialStorageInfo}</div>`;
-      statusMsgEl.style.display = 'block';
-    }
-    return;
-  }
-
-  if (regionStatus.exists && regionStatus.valid) {
-    regionAvailable = true;
   }
 
   await updateStorageNotice();
 
-  const sources: maplibregl.StyleSpecification['sources'] = {
-    world: {
-      type: 'vector',
-      url: `pmtiles://${appUrl('world.pmtiles')}`,
-      attribution:
-        '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>',
-    },
-  };
-
-  if (thailandAvailable) {
-    sources.thailand = {
-      type: 'vector',
-      url: `pmtiles://${appUrl('thailand.pmtiles')}`,
-    };
-  }
-
-  if (regionAvailable) {
-    sources.region = {
-      type: 'vector',
-      url: `pmtiles://${appUrl('region.pmtiles')}`,
-    };
-  }
-
-  const regionInThailand =
-    thailandAvailable && regionAvailable && contains(await thailandPMTiles.getHeader(), await regionPMTiles.getHeader());
+  const maps = planMaps(
+    await Promise.all(
+      usable.map(async ({ map, archive, status }): Promise<LoadedMap> => {
+        const { minZoom, maxZoom, minLon, minLat, maxLon, maxLat } = await archive.getHeader();
+        const { id, label, view } = map;
+        return { id, label, view, size: status.size, minZoom, maxZoom, bounds: [minLon, minLat, maxLon, maxLat] };
+      }),
+    ),
+  );
+  window.__maps = maps;
 
   const style: maplibregl.StyleSpecification = {
     version: 8,
-    sources,
-    layers: buildLayers({ thailand: thailandAvailable, region: regionAvailable, regionInThailand }),
+    sources: Object.fromEntries(
+      maps.map(({ id }) => [
+        id,
+        {
+          type: 'vector',
+          url: `pmtiles://${appUrl(`${id}.pmtiles`)}`,
+          attribution:
+            '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>',
+        },
+      ]),
+    ),
+    layers: buildLayers(maps),
     glyphs: `${appUrl('assets/fonts/')}{fontstack}/{range}.pbf`,
-    sprite: appUrl('assets/sprites/v4/light'),
+    'font-faces': Object.fromEntries(
+      Object.entries(font.faces).map(([name, file]) => [
+        name,
+        [{ url: fontUrl(file), 'unicode-range': font.unicodeRange }],
+      ]),
+    ),
+    sprite: appUrl(`assets/sprites/v4/${config.flavor}`),
   };
 
-  const initialCenter: [number, number] = [0, 0];
-  const initialZoom = 1;
+  const cameraFor = ({ view, bounds }: LoadedMap): maplibregl.CameraOptions | maplibregl.LngLatBoundsLike =>
+    view ? { center: view.center as [number, number], zoom: view.zoom } : bounds;
+  const start = cameraFor(maps[0]);
 
   const isCompare = new URLSearchParams(window.location.search).has('compare');
 
-  const poiIcons = await loadPoiIcons(ADDED_POI_COLORS);
+  const poiIcons = await loadPoiIcons(config.pois, poiColors);
 
   const map = new maplibregl.Map({
     container: 'map',
     style,
-    center: initialCenter,
-    zoom: initialZoom,
+    ...('center' in start ? start : { bounds: start as maplibregl.LngLatBoundsLike }),
     minZoom: 0,
-    maxZoom: 18,
+    maxZoom: config.maxZoom,
     attributionControl: false,
     ...(isCompare ? { fadeDuration: 0 } : {}),
     cooperativeGestures: isEmbed,
@@ -287,12 +290,13 @@ async function initMap() {
     }
     window.__mapErrors.push(msg);
     const sourceId = (e as any).sourceId;
-    if (sourceId === 'world' || (!sourceId && !window.__mapReady)) {
+    const isRequired = mapConfigs.some(({ id, required }) => required && id === sourceId);
+    if (isRequired || (!sourceId && !window.__mapReady)) {
       if (statusMsgEl) {
         statusMsgEl.textContent = 'เกิดข้อผิดพลาดในการโหลดข้อมูลแผนที่โลก';
         statusMsgEl.style.display = 'block';
       }
-    } else if (sourceId === 'region' || sourceId === 'thailand') {
+    } else if (sourceId) {
       if (regionNoticeEl) {
         regionNoticeEl.textContent = 'เกิดข้อผิดพลาดในการโหลดข้อมูลละเอียด';
         regionNoticeEl.style.display = 'block';
@@ -305,27 +309,22 @@ async function initMap() {
     updateStorageNotice().catch(() => {});
   });
 
-  const overviewBtn = document.getElementById('overview-btn');
-  if (overviewBtn) {
-    overviewBtn.addEventListener('click', () => {
-      map.flyTo({
-        center: initialCenter,
-        zoom: initialZoom,
-        essential: true,
-      });
+  const controlsEl = document.querySelector('.map-controls');
+  const buttons = maps.map((entry) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'map-btn';
+    button.dataset.map = entry.id;
+    button.textContent = entry.label[lang];
+    button.addEventListener('click', () => {
+      const camera = cameraFor(entry);
+      if ('center' in camera) map.flyTo({ ...camera, essential: true });
+      else map.fitBounds(camera as maplibregl.LngLatBoundsLike, { essential: true });
     });
-  }
-
-  const bangkokBtn = document.getElementById('bangkok-btn');
-  if (bangkokBtn) {
-    bangkokBtn.addEventListener('click', () => {
-      map.flyTo({
-        center: [100.5018, 13.7563],
-        zoom: 12,
-        essential: true,
-      });
-    });
-  }
+    return button;
+  });
+  controlsEl?.prepend(...buttons);
 }
 
+loadPageFont().catch((e) => console.warn('Font error:', e));
 initMap();

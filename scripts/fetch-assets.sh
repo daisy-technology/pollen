@@ -11,6 +11,16 @@ ASSETS_DIR="${DATA_DIR}/assets"
 FORCE="${FORCE:-0}"
 LIMIT_BYTES=$((300 * 1024 * 1024)) # 300 MB
 
+CONFIG="${ROOT_DIR}/apps/web/src/map.config.json"
+command -v node >/dev/null 2>&1 || { printf 'ข้อผิดพลาด: ไม่พบคำสั่ง node ในระบบ\n' >&2; exit 1; }
+config() { node -p "const c = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')); $1" "${CONFIG}"; }
+FLAVOR="$(config 'c.flavor')"
+FONT_FAMILY="$(config 'c.font.family')"
+FONT_SOURCE="$(config 'c.font.source')"
+FONT_FILES=()
+while IFS= read -r file; do FONT_FILES+=("${file}"); done < <(config '[...new Set([...Object.values(c.font.faces), c.font.license])].join("\n")')
+SPRITES=("${FLAVOR}.json" "${FLAVOR}.png" "${FLAVOR}@2x.json" "${FLAVOR}@2x.png")
+
 fail() {
   printf 'ข้อผิดพลาด: %s\n' "$*" >&2
   exit 1
@@ -19,14 +29,11 @@ fail() {
 # ตรวจสอบความสมบูรณ์ของ asset ที่มีอยู่
 check_assets_complete() {
   [[ -f "${ASSETS_DIR}/README.md" ]] || return 1
-  local sprite_files=(
-    "${ASSETS_DIR}/sprites/v4/light.json"
-    "${ASSETS_DIR}/sprites/v4/light.png"
-    "${ASSETS_DIR}/sprites/v4/light@2x.json"
-    "${ASSETS_DIR}/sprites/v4/light@2x.png"
-  )
-  for f in "${sprite_files[@]}"; do
-    [[ -f "$f" ]] || return 1
+  for f in "${SPRITES[@]}"; do
+    [[ -f "${ASSETS_DIR}/sprites/v4/$f" ]] || return 1
+  done
+  for f in "${FONT_FILES[@]}"; do
+    [[ -f "${ASSETS_DIR}/fonts/${FONT_FAMILY}/$f" ]] || return 1
   done
 
   local font_dirs=("Noto Sans Regular" "Noto Sans Medium" "Noto Sans Italic")
@@ -76,6 +83,7 @@ mkdir -p "${TARGET_ASSETS}/sprites/v4"
 mkdir -p "${TARGET_ASSETS}/fonts/Noto Sans Regular"
 mkdir -p "${TARGET_ASSETS}/fonts/Noto Sans Medium"
 mkdir -p "${TARGET_ASSETS}/fonts/Noto Sans Italic"
+mkdir -p "${TARGET_ASSETS}/fonts/${FONT_FAMILY}"
 
 CURL_CONFIG="${WORK}/curl_config.txt"
 > "${CURL_CONFIG}"
@@ -83,9 +91,15 @@ CURL_CONFIG="${WORK}/curl_config.txt"
 BASE_ASSETS_URL="https://protomaps.github.io/basemaps-assets"
 
 # Sprites ที่ style ใช้ (4 ไฟล์)
-for s in "light.json" "light.png" "light@2x.json" "light@2x.png"; do
+for s in "${SPRITES[@]}"; do
   printf 'url = "%s/sprites/v4/%s"\noutput = "%s/sprites/v4/%s"\n' \
     "${BASE_ASSETS_URL}" "$s" "${TARGET_ASSETS}" "$s" >> "${CURL_CONFIG}"
+done
+
+# ฟอนต์หลักของแผนที่และหน้าเว็บ จาก map.config.json
+for f in "${FONT_FILES[@]}"; do
+  printf 'url = "%s%s"\noutput = "%s/fonts/%s/%s"\n' \
+    "${FONT_SOURCE}" "$f" "${TARGET_ASSETS}" "${FONT_FAMILY}" "$f" >> "${CURL_CONFIG}"
 done
 
 # Fontstacks ที่ style ใช้ (3 fontstacks * 256 ranges = 768 ไฟล์)
@@ -110,8 +124,9 @@ if (( TOTAL_BYTES > LIMIT_BYTES )); then
 fi
 
 FILE_COUNT=$(find "${TARGET_ASSETS}" -type f | wc -l | tr -d '[:space:]')
-if (( FILE_COUNT != 772 )); then
-  fail "จำนวนไฟล์ asset ไม่ครบ 772 ไฟล์ (ได้ ${FILE_COUNT} ไฟล์)"
+EXPECTED_COUNT=$((768 + ${#SPRITES[@]} + ${#FONT_FILES[@]}))
+if (( FILE_COUNT != EXPECTED_COUNT )); then
+  fail "จำนวนไฟล์ asset ไม่ครบ ${EXPECTED_COUNT} ไฟล์ (ได้ ${FILE_COUNT} ไฟล์)"
 fi
 
 CREATED_TIME=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
@@ -123,8 +138,9 @@ cat > "${TARGET_ASSETS}/README.md" <<EOF
 
 - ที่มา: https://protomaps.github.io/basemaps-assets/ (repository: https://github.com/protomaps/basemaps-assets)
 - วันเวลาที่ดาวน์โหลด (UTC): ${CREATED_TIME}
-- Fontstacks ที่ใช้จริง: Noto Sans Regular, Noto Sans Medium, Noto Sans Italic
-- Sprites: v4/light (light.json, light.png, light@2x.json, light@2x.png)
+- ฟอนต์หลัก: ${FONT_FAMILY} (${FONT_FILES[*]}) จาก ${FONT_SOURCE}
+- ฟอนต์สำรองสำหรับอักษรอื่น: Noto Sans Regular, Noto Sans Medium, Noto Sans Italic
+- Sprites: v4 (${SPRITES[*]})
 - จำนวนไฟล์ asset: ${FILE_COUNT} ไฟล์
 - ขนาดรวม: ${TOTAL_BYTES} bytes (${TOTAL_MB} MB)
 - เครดิต: Protomaps basemaps-assets (BSD-3-Clause / SIL Open Font License)

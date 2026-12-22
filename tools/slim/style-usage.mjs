@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import config from '../../apps/web/src/map.config.json' with { type: 'json' };
 import { buildLayers } from '../../apps/web/src/map-style.mjs';
 
-const style = buildLayers({ thailand: true, region: true, regionInThailand: false });
+const style = buildLayers(config.maps.map(({ id }) => ({ id, start: 0 })));
 const legacy = new Set(['==', '!=', '<', '<=', '>', '>=', 'in', '!in', 'has', '!has']);
 function scan(value, keys, filter = false) {
   if (typeof value === 'string') {

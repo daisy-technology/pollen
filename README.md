@@ -87,6 +87,8 @@ bash scripts/check.sh test
 
 ## Configuration
 
+The font, colors, places and list of maps live in [`apps/web/src/map.config.json`](apps/web/src/map.config.json). [Map config](docs/map-config-flow.md) shows how to add a city or change the font without touching code.
+
 | Variable | Used by | Default |
 |---|---|---|
 | `BBOX`, `MINZOOM`, `MAXZOOM`, `OUTPUT_NAME` | `fetch-region.sh` | Bangkok `100.30,13.45,100.95,14.05`, zoom 7–15, `region` |

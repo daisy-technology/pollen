@@ -62,9 +62,9 @@ h1 { font-size: clamp(42px, 6.4vw, 88px); line-height: .98; letter-spacing: -.03
 .stops [hidden] { display: none; }
 .readout { margin-left: auto; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
 .stops a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; }
-.files { position: relative; display: grid; grid-template-columns: 7fr 4fr 5fr; gap: 0; }
+.files { position: relative; display: grid; grid-template-columns: repeat(var(--stops, 16), 1fr); min-height: 88px; }
 .file { padding: 18px 14px 10px; background: var(--mist); border-top: 6px solid var(--line); min-width: 0; }
-.file + .file { border-left: 2px solid var(--paper); }
+.file { border-right: 2px solid var(--paper); }
 .file strong { display: block; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; }
 .file span { font-size: 15px; color: var(--muted); }
 .file.on { border-top-color: var(--pollen); background: #fdf3cf; }
@@ -185,10 +185,7 @@ footer span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0
         <a href="demo/">Open full screen</a>
         <span class="readout" id="readout"></span>
       </div>
-      <div class="files">
-        <div class="file" id="file-world"><strong>43.1 MB</strong><span>Whole world, zoom 0–6</span></div>
-        <div class="file" id="file-thailand"><strong>20.9 MB</strong><span>Thailand, zoom 7–10</span></div>
-        <div class="file" id="file-region"><strong>45.5 MB</strong><span>Bangkok, zoom 11–15</span></div>
+      <div class="files" id="files">
         <div class="pin" id="pin" hidden></div>
       </div>
     </div>
@@ -334,27 +331,38 @@ for (const button of document.querySelectorAll('.cmd button')) {
 }
 
 const SCALE_MAX = 16;
-const THAILAND = { minZoom: 7, box: [97.3, 5.6, 105.7, 20.5] };
-const BANGKOK = { minZoom: 11, box: [100.30, 13.45, 100.95, 14.05] };
-const covers = ({ box: [west, south, east, north] }, { lng, lat }) =>
-  lng >= west && lng <= east && lat >= south && lat <= north;
 const frame = document.getElementById('map');
 const readout = document.getElementById('readout');
 const pin = document.getElementById('pin');
-const files = { world: document.getElementById('file-world'), thailand: document.getElementById('file-thailand'), region: document.getElementById('file-region') };
+const filesEl = document.getElementById('files');
 
-function connect(map) {
+const covers = ({ bounds: [west, south, east, north] }, { lng, lat }) =>
+  lng >= west && lng <= east && lat >= south && lat <= north;
+
+function drawFile({ label, size, start, end, maxZoom }) {
+  const box = document.createElement('div');
+  box.className = 'file';
+  box.style.gridColumn = `${start + 1} / ${Math.min(end ?? SCALE_MAX, SCALE_MAX) + 1}`;
+  const amount = document.createElement('strong');
+  amount.textContent = size ? `${(size / 1048576).toFixed(1)} MB` : 'Cached';
+  const name = document.createElement('span');
+  name.textContent = `${label.en}, zoom ${start}–${maxZoom}`;
+  box.append(amount, name);
+  return box;
+}
+
+function connect(map, maps) {
   const stops = document.querySelectorAll('[data-zoom]');
+  const boxes = maps.map(drawFile);
+  filesEl.style.setProperty('--stops', SCALE_MAX);
+  filesEl.prepend(...boxes);
   const draw = () => {
     const zoom = map.getZoom();
     const { lng, lat } = map.getCenter().wrap();
-    const region = zoom >= BANGKOK.minZoom && covers(BANGKOK, { lng, lat });
-    const thailand = !region && zoom >= THAILAND.minZoom && covers(THAILAND, { lng, lat });
-    const noDetail = !region && zoom >= (thailand ? BANGKOK.minZoom : THAILAND.minZoom);
+    const active = maps.findLastIndex((file) => zoom >= file.start && covers(file, { lng, lat }));
+    const noDetail = active >= 0 && zoom >= (maps[active].end ?? Infinity);
     pin.style.setProperty('--z', Math.min(Math.max(zoom, 0), SCALE_MAX) / SCALE_MAX);
-    files.region.classList.toggle('on', region);
-    files.thailand.classList.toggle('on', thailand);
-    files.world.classList.toggle('on', !region && !thailand);
+    boxes.forEach((box, index) => box.classList.toggle('on', index === active));
     readout.textContent = `Zoom ${zoom.toFixed(1)}` + (noDetail ? ', no detail file here' : '');
     for (const stop of stops) {
       const { lng: stopLng, lat: stopLat, zoom: stopZoom } = stop.dataset;
@@ -374,10 +382,10 @@ function connect(map) {
 }
 
 const waitForMap = setInterval(() => {
-  const map = frame.contentWindow?.__map;
-  if (!map) return;
+  const { __map: map, __maps: maps } = frame.contentWindow ?? {};
+  if (!map || !maps) return;
   clearInterval(waitForMap);
-  connect(map);
+  connect(map, maps);
 }, 200);
 </script>
 </body>
