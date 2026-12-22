@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pollen: an offline world map in five slices</title>
+<meta name="description" content="An open-source OpenStreetMap world map that works offline. The whole world, Thailand and every Bangkok street in 109.5 MB.">
+<meta property="og:title" content="pollen: an offline world map in five slices">
+<meta property="og:description" content="An open-source OpenStreetMap world map that works offline. The whole world, Thailand and every Bangkok street in 109.5 MB.">
+<meta property="og:image" content="https://daisy-technology.github.io/pollen/img/bangkok.jpg">
+<link rel="alternate" hreflang="en" href="https://daisy-technology.github.io/pollen/">
+<link rel="alternate" hreflang="th" href="https://daisy-technology.github.io/pollen/th/">
+<link rel="icon" type="image/svg+xml" href="img/logo.svg">
+<link rel="stylesheet" href="site.css">
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<a class="skip" href="#city">Skip to content</a>
+<main>
+  <section class="dive">
+    <div class="stage">
+      <header>
+        <a class="logo" href="./"><img src="img/logo.svg" width="34" height="34" alt="">pollen</a>
+        <a class="wide" href="#city">Your city</a>
+        <a class="wide" href="#run">Run it</a>
+        <a href="demo/">Map</a>
+        <a href="https://github.com/daisy-technology/pollen">GitHub</a>
+        <nav class="lang" aria-label="Language"><a href="./" lang="en" aria-label="English (EN)" aria-current="true">EN</a><a href="th/" lang="th">ไทย</a></nav>
+      </header>
+      <div class="top"><h1>The planet down to one Bangkok street, offline</h1><p>Press a slice, then move the map.</p></div>
+      <div class="slices"><ol>
+        <li class="file" data-zoom="2" style="--i: 0; --from: -1">
+          <div class="info"><b>43.1 MB</b><span>The world</span><p>Countries, cities, land and sea. One file on your device covers the whole planet.</p></div>
+          <a class="pic" href="#zoom-2" aria-label="Open zoom 2: the world"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 2</span><i class="dot"></i></span></a>
+        </li>
+        <li data-zoom="5" style="--i: 1; --from: 1">
+          <div class="info"><span>Same 43.1 MB file</span><p>The world file goes this far. It is stretched no further: the next file takes over at zoom 7.</p></div>
+          <a class="pic" href="#zoom-5" aria-label="Open zoom 5: the world, closer"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 5</span><i class="dot"></i></span></a>
+        </li>
+        <li class="file" data-zoom="8" style="--i: 2; --from: -1">
+          <div class="info"><b>20.9 MB</b><span>Thailand</span><p>Main roads and towns, so the map never goes blank between the country and the city.</p></div>
+          <a class="pic" href="#zoom-8" aria-label="Open zoom 8: Thailand"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 8</span><i class="dot"></i></span></a>
+        </li>
+        <li class="file" data-zoom="12" style="--i: 3; --from: 1">
+          <div class="info"><b>45.5 MB</b><span>Bangkok</span><p>Streets, canals and buildings from zoom 11, named in Thai first.</p></div>
+          <a class="pic" href="#zoom-12" aria-label="Open zoom 12: Bangkok"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 12</span><i class="dot"></i></span></a>
+        </li>
+        <li data-zoom="16" style="--i: 4; --from: -1">
+          <div class="info"><span>Same 45.5 MB file</span><p><span class='touch'>Move it with two fingers</span><span class='mouse'>Drag it around</span>, then turn off your Wi&#8209;Fi. The streets you have opened keep drawing.</p></div>
+          <a class="pic" href="#zoom-16" aria-label="Open zoom 16: Bangkok streets"><span class="view"><i class="shot"></i><span class="label"><span class="verb">Open </span>zoom 16</span><i class="dot"></i></span></a>
+        </li>
+      </ol>
+      <div class="map"><iframe data-src="demo/?embed" title="Live pollen map"></iframe></div>
+      </div>
+    </div>
+    <i id="zoom-2" style="--n: 1"></i>
+    <i id="zoom-5" style="--n: 2"></i>
+    <i id="zoom-8" style="--n: 3"></i>
+    <i id="zoom-12" style="--n: 4"></i>
+    <i id="zoom-16" style="--n: 5"></i>
+  </section>
+
+  <section class="city" id="city">
+    <div>
+      <h2>Cut a slice for your city</h2>
+      <p>Chiang Mai’s old city takes 2.9&nbsp;MB.</p>
+      <div class="cmd"><code>OUTPUT_NAME=chiangmai MAXZOOM=14 \
+  BBOX=98.90,18.70,99.05,18.85 \
+  bash scripts/fetch-region.sh</code><button type="button" data-done="Copied">Copy</button></div>
+    </div>
+  </section>
+
+  <section class="thin">
+    <h2>The same picture from a smaller file</h2>
+    <ol>
+      <li style="--mb: 43.1"><img src="img/thailand.webp" width="960" height="640" alt="" loading="lazy"><b>43.1 MB</b><span>As downloaded</span></li>
+      <li style="--mb: 39.1"><img src="img/thailand.webp" width="960" height="640" alt="" loading="lazy"><b>39.1 MB</b><span>After slim, same picture</span></li>
+      <li style="--mb: 14.5"><img src="img/thailand-z5.webp" width="960" height="640" alt="" loading="lazy"><b>14.5 MB</b><span>Cut at zoom 5, fewer names</span></li>
+    </ol>
+    <div class="cmd"><code>cargo run --release -p pollen-cli -- slim \
+  data/world.pmtiles data/world.slim.pmtiles \
+  --keep tools/slim/style-usage.tsv</code><button type="button" data-done="Copied">Copy</button></div>
+  </section>
+
+  <section class="run" id="run">
+    <h2>Run it on your machine</h2>
+    <div>
+      <p>Node 22+, Rust 1.88+, a Chromium browser, 120&nbsp;MB.</p>
+      <div class="cmd"><code>git clone https://github.com/daisy-technology/pollen
+cd pollen
+bash scripts/fetch-world.sh
+bash scripts/fetch-thailand.sh
+bash scripts/fetch-region.sh
+bash scripts/check.sh setup
+bash scripts/check.sh dev</code><button type="button" data-done="Copied">Copy</button></div>
+    </div>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/daisy-technology/pollen">GitHub</a>
+  <a href="https://github.com/daisy-technology/pollen/blob/main/README.md">README</a>
+  <a href="https://github.com/daisy-technology/pollen/blob/main/CONTRIBUTING.md">Contributing</a>
+  <a href="https://github.com/daisy-technology/pollen/blob/main/LICENSE">Code: MIT</a>
+  <a href="https://www.openstreetmap.org/copyright">Map data © OpenStreetMap contributors, ODbL</a>
+</footer>
+</body>
+</html>
