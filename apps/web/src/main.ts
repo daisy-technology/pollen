@@ -3,8 +3,8 @@ import './style.css';
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol, PMTiles, EtagMismatch } from 'pmtiles';
-import { layers, namedFlavor } from '@protomaps/basemaps';
 import { TileCache, CachedSource } from 'pollen-cache';
+import { buildLayers } from './map-style.mjs';
 
 declare global {
   interface Window {
@@ -207,17 +207,6 @@ async function initMap() {
 
   await updateStorageNotice();
 
-  const flavor = namedFlavor('light');
-
-  const worldRawLayers = layers('world', flavor, { lang: 'th' });
-  const worldStyleLayers = worldRawLayers.map((l) => {
-    const layer = { ...l, id: `world_${l.id}` };
-    if (layer.type === 'line' || layer.type === 'symbol') {
-      layer.maxzoom = 7;
-    }
-    return layer;
-  });
-
   const sources: maplibregl.StyleSpecification['sources'] = {
     world: {
       type: 'vector',
@@ -227,30 +216,17 @@ async function initMap() {
     },
   };
 
-  let allLayers = [...worldStyleLayers];
-
   if (regionAvailable) {
     sources.region = {
       type: 'vector',
       url: `pmtiles://${appUrl('region.pmtiles')}`,
     };
-
-    const regionRawLayers = layers('region', flavor, { lang: 'th' });
-    const regionStyleLayers = regionRawLayers
-      .filter((l) => l.type !== 'background')
-      .map((l) => ({
-        ...l,
-        id: `region_${l.id}`,
-        minzoom: Math.max(l.minzoom ?? 0, 7),
-      }));
-
-    allLayers = allLayers.concat(regionStyleLayers);
   }
 
   const style: maplibregl.StyleSpecification = {
     version: 8,
     sources,
-    layers: allLayers,
+    layers: buildLayers({ region: regionAvailable }),
     glyphs: `${appUrl('assets/fonts/')}{fontstack}/{range}.pbf`,
     sprite: appUrl('assets/sprites/v4/light'),
   };
