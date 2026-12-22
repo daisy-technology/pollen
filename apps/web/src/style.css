@@ -27,7 +27,8 @@ html, body {
   gap: 8px;
 }
 
-.embed .map-controls {
+.embed .map-controls,
+.embed .maplibregl-cooperative-gesture-screen {
   display: none;
 }
 

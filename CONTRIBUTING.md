@@ -48,7 +48,7 @@ git push --force-with-lease origin develop
 
 ## Showcase site
 
-The page at <https://daisy-technology.github.io/pollen/> lives in `site/`: one HTML file and its images, no build step. The live map it embeds is the real app: the script builds `apps/web` and ships it with `data/world.pmtiles`, `data/thailand.pmtiles`, `data/region.pmtiles` and the glyphs and sprites under `demo/` (about 120 MB in all; GitHub refuses any single file over 100 MB). Change it through a normal PR, then publish from an up-to-date `develop` or `main`:
+The page at <https://daisy-technology.github.io/pollen/> lives in `site/`: `index.html` in English, `th/index.html` in Thai, one stylesheet, one script and the images, no build step. Edit both pages together. The live map it embeds is the real app: the script builds `apps/web` and ships it with `data/world.pmtiles`, `data/thailand.pmtiles`, `data/region.pmtiles` and the glyphs and sprites under `demo/` (about 120 MB in all; GitHub refuses any single file over 100 MB). Change it through a normal PR, then publish from an up-to-date `develop` or `main`:
 
 ```bash
 bash scripts/publish-site.sh --dry-run
