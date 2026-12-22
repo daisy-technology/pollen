@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import config from './src/map.config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -119,14 +120,9 @@ export default defineConfig({
             return;
           }
 
-          if (pathname === '/world.pmtiles') {
-            const filePath = resolveMapPath('POLLEN_WORLD_FILE', 'data/world.pmtiles');
-            serveStaticFile(filePath, req, res);
-          } else if (pathname === '/thailand.pmtiles') {
-            const filePath = resolveMapPath('POLLEN_THAILAND_FILE', 'data/thailand.pmtiles');
-            serveStaticFile(filePath, req, res);
-          } else if (pathname === '/region.pmtiles') {
-            const filePath = resolveMapPath('POLLEN_REGION_FILE', 'data/region.pmtiles');
+          const map = config.maps.find(({ id }) => pathname === `/${id}.pmtiles`);
+          if (map) {
+            const filePath = resolveMapPath(`POLLEN_${map.id.toUpperCase().replace(/\W/g, '_')}_FILE`, `data/${map.id}.pmtiles`);
             serveStaticFile(filePath, req, res);
           } else if (pathname.startsWith('/assets/')) {
             const assetsBaseDir = path.resolve(__dirname, '../../data/assets');
