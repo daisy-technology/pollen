@@ -47,13 +47,14 @@
 
 1. **ติดตั้งและเตรียมข้อมูล**:
    - `bash scripts/fetch-world.sh` (ดาวน์โหลดภาพรวมโลก `data/world.pmtiles`)
+   - `bash scripts/fetch-thailand.sh` (ดาวน์โหลดประเทศไทย zoom 7–10 `data/thailand.pmtiles`)
    - `bash scripts/fetch-region.sh` (ดาวน์โหลดพื้นที่ละเอียดกรุงเทพฯ `data/region.pmtiles`)
    - `bash scripts/check.sh setup` (ตรวจ `node`, `npm`, `cargo` แล้วรัน `npm ci` และ `bash scripts/fetch-assets.sh`)
 2. **ตรวจรับทั้งหมดและใช้งาน**:
    - `bash scripts/check.sh all` (รัน `build` + `test` + `bench` ครบชุดในคำสั่งเดียว)
    - `bash scripts/check.sh dev` (เปิดเว็บสำหรับใช้งานจริง)
 3. **บนหน้าจอแผนที่ (`apps/web`)**:
-   - แถบ `#region-notice` แสดงขนาดไฟล์และขนาดแคชสะสมเป็น `MB` (คำนวณ `bytes / (1024 * 1024)` อัปเดตเมื่อแผนที่ `idle`) เช่น `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก 43.0 MB · กรุงเทพฯ 45.1 MB · แคช 1.0 MB`
+   - แถบ `#region-notice` แสดงขนาดไฟล์และขนาดแคชสะสมเป็น `MB` (คำนวณ `bytes / (1024 * 1024)` อัปเดตเมื่อแผนที่ `idle`) เช่น `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก 43.1 MB · ประเทศไทย 20.9 MB · กรุงเทพฯ 45.5 MB · แคช 1.0 MB`
    - ปุ่ม **ล้างแคช** (`#clear-cache-btn`) มุมซ้ายบน ลบข้อมูลในแคชทั้งหมดและรีเซ็ตแถบสถานะเป็น `แคช 0.0 MB`
 
 ---

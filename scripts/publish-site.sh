@@ -13,8 +13,8 @@ dry_run=0
 fail() { echo "ข้อผิดพลาด: $*" >&2; exit 1; }
 
 [ -f "${SITE_DIR}/index.html" ] || fail "ไม่พบ site/index.html"
-for file in world.pmtiles region.pmtiles; do
-  [ -f "${DATA_DIR}/${file}" ] || fail "ไม่พบ data/${file} รัน bash scripts/fetch-world.sh และ fetch-region.sh ก่อน"
+for file in world.pmtiles thailand.pmtiles region.pmtiles; do
+  [ -f "${DATA_DIR}/${file}" ] || fail "ไม่พบ data/${file} รัน bash scripts/fetch-world.sh, fetch-thailand.sh และ fetch-region.sh ก่อน"
 done
 [ -d "${DATA_DIR}/assets/fonts" ] && [ -d "${DATA_DIR}/assets/sprites" ] || fail "ไม่พบ data/assets รัน bash scripts/check.sh setup ก่อน"
 remote_url="$(git -C "${ROOT_DIR}" remote get-url origin)" || fail "ไม่พบ remote origin"
@@ -32,7 +32,7 @@ echo "กำลัง build หน้าแผนที่ (apps/web)..."
 (cd "${WEB_DIR}" && npm run -s build >/dev/null)
 mkdir -p "${work}/demo/assets"
 cp -R "${WEB_DIR}/dist/." "${work}/demo/"
-cp "${DATA_DIR}/world.pmtiles" "${DATA_DIR}/region.pmtiles" "${work}/demo/"
+cp "${DATA_DIR}/world.pmtiles" "${DATA_DIR}/thailand.pmtiles" "${DATA_DIR}/region.pmtiles" "${work}/demo/"
 cp -R "${DATA_DIR}/assets/fonts" "${DATA_DIR}/assets/sprites" "${work}/demo/assets/"
 
 while IFS= read -r -d '' file; do

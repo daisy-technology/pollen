@@ -122,6 +122,9 @@ export default defineConfig({
           if (pathname === '/world.pmtiles') {
             const filePath = resolveMapPath('POLLEN_WORLD_FILE', 'data/world.pmtiles');
             serveStaticFile(filePath, req, res);
+          } else if (pathname === '/thailand.pmtiles') {
+            const filePath = resolveMapPath('POLLEN_THAILAND_FILE', 'data/thailand.pmtiles');
+            serveStaticFile(filePath, req, res);
           } else if (pathname === '/region.pmtiles') {
             const filePath = resolveMapPath('POLLEN_REGION_FILE', 'data/region.pmtiles');
             serveStaticFile(filePath, req, res);

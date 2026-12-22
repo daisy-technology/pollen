@@ -6,7 +6,7 @@
 
 [English](README.md) · ภาษาไทย · **[แผนที่สดและ use case](https://daisy-technology.github.io/pollen/)**
 
-แผนที่โลกจาก OpenStreetMap เปิดเร็ว ใช้ได้ตอนออฟไลน์ และกินพื้นที่ไม่ถึง 100 MB
+แผนที่โลกจาก OpenStreetMap เปิดเร็ว ใช้ได้ตอนออฟไลน์ และกินพื้นที่ไม่ถึง 110 MB
 
 ภาพรวมทั้งโลกเก็บไว้ในเครื่อง (ราว 43 MB, zoom 0–6) ส่วนรายละเอียดเก็บเฉพาะพื้นที่ที่ต้องใช้ (กรุงเทพฯ ราว 45 MB ถึง zoom 15) หน้าเว็บใช้ MapLibre GL JS อ่านไฟล์ PMTiles ส่วน CLI ที่เขียนด้วย Rust ไว้วัดขนาดไฟล์และตัดข้อมูลที่ style ไม่ได้วาดทิ้ง ชื่อบนแผนที่และหน้าจอเป็นภาษาไทย
 
@@ -22,7 +22,7 @@
 bash scripts/check.sh dev
 ```
 
-เปิด URL ที่ขึ้นมา เลื่อนดูสักพัก แล้วตัดเน็ตและ reload ได้เลย บรรทัดสถานะบอกพื้นที่ที่ใช้ เช่น `ภาพรวมโลก 43.1 MB · กรุงเทพฯ 45.5 MB · แคช 0.2 MB` ส่วนปุ่ม `ล้างแคช` ไว้ล้างแคช
+เปิด URL ที่ขึ้นมา เลื่อนดูสักพัก แล้วตัดเน็ตและ reload ได้เลย บรรทัดสถานะบอกพื้นที่ที่ใช้ เช่น `ภาพรวมโลก 43.1 MB · ประเทศไทย 20.9 MB · กรุงเทพฯ 45.5 MB · แคช 0.2 MB` ส่วนปุ่ม `ล้างแคช` ไว้ล้างแคช
 
 ### 2. รายละเอียดเต็มของพื้นที่อื่น
 
@@ -67,12 +67,13 @@ bench วัดเวลาเปิดครั้งแรก การกร�
 
 ```bash
 bash scripts/fetch-world.sh
+bash scripts/fetch-thailand.sh
 bash scripts/fetch-region.sh
 bash scripts/check.sh setup
 bash scripts/check.sh test
 ```
 
-`setup` ติดตั้ง npm package ตาม lockfile ดึง glyph กับ sprite (ราว 11 MB) และเปิด hook ก่อน push ส่วนสองคำสั่ง fetch โหลดรวมราว 90 MB
+`setup` ติดตั้ง npm package ตาม lockfile ดึง glyph กับ sprite (ราว 11 MB) และเปิด hook ก่อน push ส่วนสามคำสั่ง fetch โหลดรวมราว 110 MB
 
 ## คำสั่ง
 
@@ -89,14 +90,14 @@ bash scripts/check.sh test
 | ตัวแปร | ใช้ที่ | ค่าเริ่มต้น |
 |---|---|---|
 | `BBOX`, `MINZOOM`, `MAXZOOM`, `OUTPUT_NAME` | `fetch-region.sh` | กรุงเทพฯ `100.30,13.45,100.95,14.05`, zoom 7–15, `region` |
-| `PMTILES_BUILD`, `FORCE=1` | `fetch-world.sh`, `fetch-region.sh` | build ล่าสุด; มีไฟล์อยู่แล้วจะข้าม |
-| `POLLEN_WORLD_FILE`, `POLLEN_REGION_FILE` | dev server, smoke test, bench | `data/world.pmtiles`, `data/region.pmtiles` |
+| `PMTILES_BUILD`, `FORCE=1` | `fetch-world.sh`, `fetch-thailand.sh`, `fetch-region.sh` | build ล่าสุด; มีไฟล์อยู่แล้วจะข้าม |
+| `POLLEN_WORLD_FILE`, `POLLEN_THAILAND_FILE`, `POLLEN_REGION_FILE` | dev server, smoke test, bench | `data/world.pmtiles`, `data/thailand.pmtiles`, `data/region.pmtiles` |
 | `POLLEN_BROWSER` | smoke test, bench, compare | ตัวแรกที่เจอ: Chrome, Edge, Brave, Chromium, Vivaldi แล้วค่อยเป็น Chromium ของ Playwright รับ `firefox`, `webkit` หรือ path ได้ด้วย |
 | `RUNS`, `BENCH_LABEL` | bench | `5` รอบ, ไม่มีป้าย |
 
 ## ควรรู้
 
-- **Protomaps ลบ build เก่าทิ้ง** build ที่ baseline ใช้ (`20261116`) ตอนนี้ตอบ 404 แล้ว เครื่องใหม่จึงได้ build ล่าสุดเสมอ ส่วน `data/world.md` กับ `data/region.md` บันทึกว่าโหลดอะไรมาจริง
+- **Protomaps ลบ build เก่าทิ้ง** build ที่ baseline ใช้ (`20261116`) ตอนนี้ตอบ 404 แล้ว เครื่องใหม่จึงได้ build ล่าสุดเสมอ ส่วน `data/world.md`, `data/thailand.md` กับ `data/region.md` บันทึกว่าโหลดอะไรมาจริง
 - **baseline วัดบน Chrome** ผล bench ที่วัดบน Brave หรือ Firefox เอามาเทียบกับ baseline ตรง ๆ ไม่ได้
 - **ต้องแสดง © OpenStreetMap บนแผนที่เสมอ** ข้อมูลใช้สัญญา ODbL ซึ่งกำหนดให้แสดงที่มา
 

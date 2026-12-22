@@ -2,7 +2,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { Protocol, PMTiles, EtagMismatch } from 'pmtiles';
+import { Protocol, PMTiles, EtagMismatch, type Header } from 'pmtiles';
 import { TileCache, CachedSource } from 'pollen-cache';
 import { ADDED_POI_COLORS, buildLayers } from './map-style.mjs';
 import { loadPoiIcons } from './poi-icons.mjs';
@@ -118,6 +118,9 @@ async function checkPMTilesAvailable(url: string, cache?: TileCache): Promise<{ 
   return await checkFromCache();
 }
 
+const contains = (outer: Header, inner: Header): boolean =>
+  outer.minLon <= inner.minLon && outer.minLat <= inner.minLat && outer.maxLon >= inner.maxLon && outer.maxLat >= inner.maxLat;
+
 async function initMap() {
   const statusMsgEl = document.getElementById('status-message');
   const regionNoticeEl = document.getElementById('region-notice');
@@ -137,20 +140,28 @@ async function initMap() {
   const regionPMTiles = new PMTiles(regionSource);
   protocol.add(regionPMTiles);
 
-  worldStatus = await checkPMTilesAvailable('world.pmtiles', tileCache);
-  regionStatus = await checkPMTilesAvailable('region.pmtiles', tileCache);
+  const thailandPMTiles = new PMTiles(
+    new CachedSource(appUrl('thailand.pmtiles'), tileCache, { EtagMismatchClass: EtagMismatch }),
+  );
+  protocol.add(thailandPMTiles);
 
-  const worldSizeText = worldStatus.exists && typeof worldStatus.size === 'number'
-    ? `${(worldStatus.size / (1024 * 1024)).toFixed(1)} MB`
-    : (worldStatus.exists ? 'มีในแคช' : 'ไม่มี');
-  const regionSizeText = regionStatus.exists && typeof regionStatus.size === 'number'
-    ? `${(regionStatus.size / (1024 * 1024)).toFixed(1)} MB`
-    : (regionStatus.exists ? 'มีในแคช' : 'ไม่มี');
+  const [worldChecked, thailandStatus, regionChecked] = await Promise.all(
+    ['world.pmtiles', 'thailand.pmtiles', 'region.pmtiles'].map((file) => checkPMTilesAvailable(file, tileCache)),
+  );
+  worldStatus = worldChecked;
+  regionStatus = regionChecked;
+  const thailandAvailable = thailandStatus.exists && thailandStatus.valid;
+
+  const sizeText = ({ exists, valid, size }: { exists: boolean; valid: boolean; size?: number }): string => {
+    if (!exists) return 'ไม่มี';
+    if (!valid) return 'เสียหาย';
+    return typeof size === 'number' ? `${(size / (1024 * 1024)).toFixed(1)} MB` : 'มีในแคช';
+  };
 
   async function getStorageInfoText(): Promise<string> {
     const stats = await tileCache.getStats();
     const cacheMb = (stats.totalBytes / (1024 * 1024)).toFixed(1);
-    return `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก ${worldSizeText} · กรุงเทพฯ ${regionSizeText} · แคช ${cacheMb} MB`;
+    return `ข้อมูลแผนที่ในเครื่อง: ภาพรวมโลก ${sizeText(worldStatus)} · ประเทศไทย ${sizeText(thailandStatus)} · กรุงเทพฯ ${sizeText(regionStatus)} · แคช ${cacheMb} MB`;
   }
 
   async function updateStorageNotice() {
@@ -217,6 +228,13 @@ async function initMap() {
     },
   };
 
+  if (thailandAvailable) {
+    sources.thailand = {
+      type: 'vector',
+      url: `pmtiles://${appUrl('thailand.pmtiles')}`,
+    };
+  }
+
   if (regionAvailable) {
     sources.region = {
       type: 'vector',
@@ -224,10 +242,13 @@ async function initMap() {
     };
   }
 
+  const regionInThailand =
+    thailandAvailable && regionAvailable && contains(await thailandPMTiles.getHeader(), await regionPMTiles.getHeader());
+
   const style: maplibregl.StyleSpecification = {
     version: 8,
     sources,
-    layers: buildLayers({ region: regionAvailable }),
+    layers: buildLayers({ thailand: thailandAvailable, region: regionAvailable, regionInThailand }),
     glyphs: `${appUrl('assets/fonts/')}{fontstack}/{range}.pbf`,
     sprite: appUrl('assets/sprites/v4/light'),
   };
@@ -271,7 +292,7 @@ async function initMap() {
         statusMsgEl.textContent = 'เกิดข้อผิดพลาดในการโหลดข้อมูลแผนที่โลก';
         statusMsgEl.style.display = 'block';
       }
-    } else if (sourceId === 'region') {
+    } else if (sourceId === 'region' || sourceId === 'thailand') {
       if (regionNoticeEl) {
         regionNoticeEl.textContent = 'เกิดข้อผิดพลาดในการโหลดข้อมูลละเอียด';
         regionNoticeEl.style.display = 'block';
