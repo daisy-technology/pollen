@@ -1,16 +1,7 @@
-import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { buildLayers } from '../../apps/web/src/map-style.mjs';
 
-const require = createRequire(new URL('../../apps/web/package.json', import.meta.url));
-const { layers, namedFlavor } = require('@protomaps/basemaps');
-// shortcut: flavor/lang และการปรับ zoom ซ้ำกับ main.ts; ถ้า main.ts เปลี่ยนต้องแก้ตาม
-const flavor = namedFlavor('light');
-const style = [
-  ...layers('world', flavor, { lang: 'th' }).map(l =>
-    l.type === 'line' || l.type === 'symbol' ? { ...l, maxzoom: 7 } : l),
-  ...layers('region', flavor, { lang: 'th' }).filter(l => l.type !== 'background')
-    .map(l => ({ ...l, minzoom: Math.max(l.minzoom ?? 0, 7) })),
-];
+const style = buildLayers({ region: true });
 const legacy = new Set(['==', '!=', '<', '<=', '>', '>=', 'in', '!in', 'has', '!has']);
 function scan(value, keys, filter = false) {
   if (typeof value === 'string') {
