@@ -14,14 +14,13 @@ const overlaps = ([w, s, e, n], [west, south, east, north]) => w < east && e > w
 
 export function planMaps(maps) {
   const coarseFirst = [...maps].sort((a, b) => a.maxZoom - b.maxZoom);
-  return coarseFirst.map((map) => {
+  const started = coarseFirst.map((map) => {
     const coarser = coarseFirst.filter((other) => other.maxZoom < map.maxZoom && contains(other.bounds, map.bounds));
-    const hasFiner = coarseFirst.some((other) => other.maxZoom > map.maxZoom && overlaps(other.bounds, map.bounds));
-    return {
-      ...map,
-      start: Math.max(map.minZoom, ...coarser.map((other) => other.maxZoom + 1)),
-      ...(hasFiner ? { end: map.maxZoom + 1 } : {}),
-    };
+    return { ...map, start: Math.max(map.minZoom, ...coarser.map((other) => other.maxZoom + 1)) };
+  });
+  return started.map((map) => {
+    const finer = started.filter((other) => other.maxZoom > map.maxZoom && overlaps(other.bounds, map.bounds));
+    return finer.length > 0 ? { ...map, end: Math.min(...finer.map((other) => other.start)) } : map;
   });
 }
 

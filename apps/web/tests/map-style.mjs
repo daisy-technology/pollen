@@ -50,6 +50,7 @@ const cases = [
   [[world, thailand, tokyo], { 5: ['world'], 8: ['thailand', 'tokyo'], 12: ['thailand', 'tokyo'] }],
   [[world, chiangMai, region], { 8: ['chiangmai', 'region'], 16: ['chiangmai', 'region'] }],
   [[world], { 5: ['world'], 12: ['world'] }],
+  [[{ ...world, maxZoom: 5 }, thailand], { 6: ['world'], 7: ['thailand'] }],
 ];
 for (const [maps, expected] of cases) {
   for (const [zoom, sources] of Object.entries(expected)) {
