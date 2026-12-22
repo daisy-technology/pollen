@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { expression, latest } from '@maplibre/maplibre-gl-style-spec';
 import { layers, namedFlavor } from '@protomaps/basemaps';
-import { ADDED_POI_COLORS, buildLayers, flavor } from '../src/map-style.mjs';
-import { ICON_KINDS } from '../src/poi-icons.mjs';
+import config from '../src/map.config.json' with { type: 'json' };
+import { buildLayers, flavor, planMaps } from '../src/map-style.mjs';
 
 const MIN_CONTRAST = 4.5;
-const style = buildLayers({ thailand: true, region: true, regionInThailand: true });
+const world = { id: 'world', minZoom: 0, maxZoom: 6, bounds: [-180, -85, 180, 85] };
+const thailand = { id: 'thailand', minZoom: 7, maxZoom: 10, bounds: [97.3, 5.6, 105.7, 20.5] };
+const region = { id: 'region', minZoom: 7, maxZoom: 15, bounds: [100.3, 13.45, 100.95, 14.05] };
+const chiangMai = { id: 'chiangmai', minZoom: 7, maxZoom: 14, bounds: [98.9, 18.7, 99.05, 18.85] };
+const tokyo = { id: 'tokyo', minZoom: 7, maxZoom: 15, bounds: [139.5, 35.5, 140, 35.9] };
+const styleOf = (...maps) => buildLayers(planMaps(maps));
+const style = styleOf(world, thailand, region);
 const layer = (id) => style.find((l) => l.id === id);
 const stockLayer = (id) => layers('region', namedFlavor('light'), { lang: 'th' }).find((l) => l.id === id);
 
@@ -37,12 +43,21 @@ for (const other of [
 
 const drawsNamesOrLines = (layers, source, zoom) =>
   layers.some((l) => l.source === source && l.type !== 'fill' && (l.minzoom ?? 0) <= zoom && zoom < (l.maxzoom ?? 24));
-const sourcesAt = (layers, zoom) => ['world', 'thailand', 'region'].filter((s) => drawsNamesOrLines(layers, s, zoom));
-assert.deepEqual([5, 8, 12].map((zoom) => sourcesAt(style, zoom)), [['world'], ['thailand'], ['region']]);
-const withoutThailand = buildLayers({ thailand: false, region: true, regionInThailand: false });
-assert.deepEqual([5, 8, 12].map((zoom) => sourcesAt(withoutThailand, zoom)), [['world'], ['region'], ['region']]);
-const cityElsewhere = buildLayers({ thailand: true, region: true, regionInThailand: false });
-assert.ok(drawsNamesOrLines(cityElsewhere, 'region', 8));
+const sourcesAt = (maps, zoom) => maps.map(({ id }) => id).filter((id) => drawsNamesOrLines(styleOf(...maps), id, zoom));
+const cases = [
+  [[world, thailand, region], { 5: ['world'], 8: ['thailand'], 12: ['region'] }],
+  [[world, region], { 5: ['world'], 8: ['region'], 12: ['region'] }],
+  [[world, thailand, tokyo], { 5: ['world'], 8: ['thailand', 'tokyo'], 12: ['thailand', 'tokyo'] }],
+  [[world, chiangMai, region], { 8: ['chiangmai', 'region'], 16: ['chiangmai', 'region'] }],
+  [[world], { 5: ['world'], 12: ['world'] }],
+];
+for (const [maps, expected] of cases) {
+  for (const [zoom, sources] of Object.entries(expected)) {
+    assert.deepEqual(sourcesAt(maps, Number(zoom)), sources, `${maps.map(({ id }) => id)} zoom ${zoom}`);
+  }
+}
+assert.deepEqual(styleOf(region, world, thailand), style);
+assert.equal(style.filter((l) => l.type === 'background').length, 1);
 
 const roadColors = ['region_roads_highway', 'region_roads_major', 'region_roads_minor_service'].map(
   (id) => layer(id).paint['line-color'],
@@ -67,16 +82,24 @@ for (const [key, color] of [...textColors, ...Object.entries(flavor.pois)]) {
   assert.ok(ratio >= MIN_CONTRAST, `${key} ${color}: ${ratio.toFixed(2)}`);
 }
 
-const sprite = JSON.parse(readFileSync(new URL('../../../data/assets/sprites/v4/light.json', import.meta.url), 'utf8'));
+const sprite = JSON.parse(readFileSync(new URL(`../../../data/assets/sprites/v4/${config.flavor}.json`, import.meta.url), 'utf8'));
 const pois = layer('region_pois');
 const stockKinds = stockLayer('pois').filter[1][2][1];
-assert.deepEqual([...ICON_KINDS].sort(), Object.keys(ADDED_POI_COLORS).sort());
+const addedKinds = Object.keys(config.pois);
+for (const [kind, { color, glyph }] of Object.entries(config.pois)) {
+  assert.ok(flavor.pois[color] && glyph, `incomplete place: ${kind}`);
+}
+assert.equal(new Set(config.maps.map(({ id }) => id)).size, config.maps.length);
+assert.ok(config.maps.every(({ label: names }) => names[config.lang] && names.en));
 const landColor = evaluate(flavor.earth, latest.paint_symbol['text-color'], {}).toString();
-for (const kind of [...stockKinds, ...ICON_KINDS]) {
+for (const kind of [...stockKinds, ...addedKinds]) {
   const icon = evaluate(pois.layout['icon-image'], latest.layout_symbol['icon-image'], { kind }).toString();
-  assert.ok(sprite[icon] || ICON_KINDS.includes(icon), `no icon: ${kind}`);
+  assert.ok(sprite[icon] || addedKinds.includes(icon), `no icon: ${kind}`);
   const color = evaluate(pois.paint['text-color'], latest.paint_symbol['text-color'], { kind }).toString();
   assert.notEqual(color, landColor, `no color: ${kind}`);
 }
+
+const usedFonts = new Set(style.flatMap((l) => JSON.stringify(l.layout?.['text-font'] ?? '').match(/Noto Sans \w+/g) ?? []));
+assert.deepEqual([...usedFonts].filter((name) => !config.font.faces[name]), []);
 
 console.log('map-style: ผ่านทั้งหมด');

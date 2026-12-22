@@ -87,6 +87,8 @@ bash scripts/check.sh test
 
 ## ตั้งค่า
 
+ฟอนต์ สี สถานที่ และรายการแผนที่อยู่ใน [`apps/web/src/map.config.json`](apps/web/src/map.config.json) วิธีเพิ่มเมืองหรือเปลี่ยนฟอนต์โดยไม่แก้โค้ดอยู่ใน [Map config](docs/map-config-flow.md)
+
 | ตัวแปร | ใช้ที่ | ค่าเริ่มต้น |
 |---|---|---|
 | `BBOX`, `MINZOOM`, `MAXZOOM`, `OUTPUT_NAME` | `fetch-region.sh` | กรุงเทพฯ `100.30,13.45,100.95,14.05`, zoom 7–15, `region` |

@@ -23,6 +23,10 @@ A pollen grain that is also a globe. The small grains around it are pollen drift
 | Map roads | `#f7cf5a` / `#fdeab0` / `#ffffff` | Highway (lighter Pollen), major road, minor road |
 | Map blue | `#0078a8` | Links and buttons in the web app (existing `style.css` color), license badge |
 
+## Font
+
+The web app and Thai and Latin map labels use [Kanit](https://fonts.google.com/specimen/Kanit) (SIL Open Font License). Other scripts on the map use Noto Sans.
+
 ## Using the logo
 
 - Keep clear space around the logo of at least one pollen grain.

@@ -1,0 +1,161 @@
+{
+  "lang": "th",
+  "flavor": "light",
+  "maxZoom": 18,
+  "cacheMaxMB": 100,
+  "font": {
+    "family": "Kanit",
+    "source": "https://raw.githubusercontent.com/google/fonts/ce1dc756e1fdd58eec3dfa6a1955786a2a311868/ofl/kanit/",
+    "license": "OFL.txt",
+    "faces": {
+      "Noto Sans Regular": "Kanit-Regular.ttf",
+      "Noto Sans Medium": "Kanit-Medium.ttf",
+      "Noto Sans Italic": "Kanit-Italic.ttf"
+    },
+    "unicodeRange": [
+      "U+20-7E",
+      "U+A0-17E",
+      "U+E01-E3A",
+      "U+E3F-E5B",
+      "U+1EA0-1EF9",
+      "U+2012-2015"
+    ]
+  },
+  "maps": [
+    {
+      "id": "world",
+      "label": {
+        "th": "ภาพรวมโลก",
+        "en": "Whole world"
+      },
+      "required": true,
+      "view": {
+        "center": [0, 0],
+        "zoom": 1
+      }
+    },
+    {
+      "id": "thailand",
+      "label": {
+        "th": "ประเทศไทย",
+        "en": "Thailand"
+      }
+    },
+    {
+      "id": "region",
+      "label": {
+        "th": "กรุงเทพฯ",
+        "en": "Bangkok"
+      },
+      "view": {
+        "center": [100.5018, 13.7563],
+        "zoom": 12
+      }
+    }
+  ],
+  "icons": {
+    "station": "train_station",
+    "townhall": "building"
+  },
+  "pois": {
+    "place_of_worship": {
+      "color": "turquoise",
+      "glyph": "M12 2.5v3M5 20v-8l7-6 7 6v8zM10 20v-4a2 2 0 0 1 4 0v4"
+    },
+    "hospital": {
+      "color": "red",
+      "glyph": "M7.5 5v14M16.5 5v14M7.5 12h9"
+    },
+    "clinic": {
+      "color": "red",
+      "glyph": "M12 5v14M5 12h14"
+    },
+    "pharmacy": {
+      "color": "red",
+      "glyph": "M5.5 13.5l8-8a3.5 3.5 0 0 1 5 5l-8 8a3.5 3.5 0 0 1-5-5zM9.5 9.5l5 5"
+    },
+    "hotel": {
+      "color": "lapis",
+      "glyph": "M3 6v13M3 16h18v3M21 16v-2a3 3 0 0 0-3-3h-7v5M5.8 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0"
+    },
+    "mall": {
+      "color": "blue",
+      "glyph": "M5.5 8.5h13l1 11.5h-15zM9 11V7a3 3 0 0 1 6 0v4"
+    },
+    "marketplace": {
+      "color": "blue",
+      "glyph": "M4 9.5L6 5h12l2 4.5zM4 9.5a2.7 2.7 0 0 0 5.3 0a2.7 2.7 0 0 0 5.4 0a2.7 2.7 0 0 0 5.3 0M6 13v7h12v-7"
+    },
+    "bank": {
+      "color": "slategray",
+      "glyph": "M3 7h18v10H3zM9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"
+    },
+    "fuel": {
+      "color": "slategray",
+      "glyph": "M5 20V5h9v15M3.5 20h12M7.5 8.5h4v3.5h-4zM14 11h2v5a1.7 1.7 0 0 0 3.4 0V8.5L17 6"
+    },
+    "police": {
+      "color": "slategray",
+      "glyph": "M12 3l7 3v5c0 5-3 8-7 10c-4-2-7-5-7-10V6z"
+    }
+  },
+  "colors": {
+    "background": "#f4f1ea",
+    "earth": "#f4f1ea",
+    "park_a": "#dbe8d0",
+    "park_b": "#c5dfb8",
+    "hospital": "#f3e3e0",
+    "industrial": "#e8e6e1",
+    "school": "#ebe6da",
+    "wood_a": "#d3e5c8",
+    "wood_b": "#bbd8ae",
+    "scrub_a": "#e0ead3",
+    "scrub_b": "#cfe2bf",
+    "water": "#a9d3e6",
+    "zoo": "#dfe3d2",
+    "buildings": "#d9d3c7",
+    "minor_service_casing": "#ddd6c8",
+    "minor_casing": "#ddd6c8",
+    "link_casing": "#dcc78a",
+    "major_casing_late": "#dcc78a",
+    "highway_casing_late": "#d9a92e",
+    "other": "#ffffff",
+    "minor_service": "#ffffff",
+    "minor_a": "#ffffff",
+    "link": "#fdeab0",
+    "major_casing_early": "#dcc78a",
+    "major": "#fdeab0",
+    "highway_casing_early": "#d9a92e",
+    "highway": "#f7cf5a",
+    "bridges_other_casing": "#ddd6c8",
+    "bridges_minor_casing": "#ddd6c8",
+    "bridges_link_casing": "#dcc78a",
+    "bridges_major_casing": "#dcc78a",
+    "bridges_highway_casing": "#d9a92e",
+    "bridges_other": "#ffffff",
+    "bridges_link": "#fdeab0",
+    "bridges_major": "#fdeab0",
+    "bridges_highway": "#f7cf5a",
+    "roads_label_minor": "#5f5a55",
+    "roads_label_major": "#4a4642",
+    "ocean_label": "#1f5674",
+    "subplace_label": "#5d6670",
+    "subplace_label_halo": "#f4f1ea",
+    "city_label": "#1f2a33",
+    "city_label_halo": "#f4f1ea",
+    "state_label": "#5d6670",
+    "state_label_halo": "#f4f1ea",
+    "country_label": "#4a535c",
+    "address_label": "#6b635e",
+    "pois": {
+      "blue": "#0b6a94",
+      "green": "#1d7344",
+      "lapis": "#2b53bd",
+      "pink": "#b0307f",
+      "red": "#b3283f",
+      "slategray": "#5f5183",
+      "tangerine": "#a34f00",
+      "turquoise": "#00707b"
+    }
+  }
+}
